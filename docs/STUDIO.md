@@ -79,12 +79,19 @@ Studio 的標籤（`studio_tags`）與公開站的 `blog.tags` 分離：前者�
 - **平台擴充**：`constants.PLATFORMS` 新增 `podcast`、`youtube`（既有 7 個平台順序不變）。
   音檔／影片檔案不存入 Studio，僅記錄外部連結與狀態。
 
-### 啟用方式
+### 前端介面與啟用方式
 
-1. 透過後台 Studio 設定頁載入預設範本並儲存，或直接呼叫 `PUT /api/v1/studio/episode-matrix/config`。
-2. `GET /api/v1/studio/episode-matrix/config` 會一併回傳 `preset`（親紫之間 `POLARIS_PRESET`，其中 `enabled: true`），
-   後台載入該 preset 並儲存即完成啟用；不會在任何站台自動套用。
-3. 從設定中移除語言或平台**絕不刪除既有文件**，既有文件仍保留並顯示於矩陣回應的 `extra_documents` 中。
+- **設定頁**：`/admin/studio/episode-matrix`（`packages/studio/src/pages/episode-matrix.tsx`，可從「內容專案」頁側欄右上方的「集數矩陣設定」連結進入；Polaris 與 Happy_Wu 皆已掛載路由）。支援啟用開關、母稿語言、語言與負責人表格、平台與槽位（1–5）、語言×平台勾選格與進階 JSON 編輯。
+- **專案列表與詳情矩陣**：啟用後，「內容專案」列表顯示集數代碼、目標週次、進度條與逾期紅點，並提供本週／下週篩選；專案詳情頁於既有文件清單上方顯示「集數排程與母稿」（含 Podcast 母稿焦點）、「外部連結」面板（`LinksEditor.tsx`）、「多語多平台矩陣」（`EpisodeMatrix.tsx`，含「套用週更範本」預覽確認、語言／負責人篩選與單一文件中繼資料彈窗）以及「其他文件」。
+- **今天頁週次總覽**：啟用後，「今天」頁最上方顯示「本週集數」卡片與依類型分組的「例外清單」（`WeeklyEpisodesPanel.tsx`），支援上週／本週／下週切換與負責人／語言篩選。
+
+#### 親紫之間（Polaris）啟用步驟
+
+1. 進入「內容專案」，點擊「**集數矩陣設定**」（或直接開啟 `/admin/studio/episode-matrix`）。
+2. 點擊右上角「**載入親紫之間預設**」（此時僅載入至表單，尚未儲存）。
+3. 依序填入各語言的**負責人**（並可視需要調整各語言啟用平台或槽位數）。
+4. 點擊「**儲存**」（呼叫 `PUT /api/v1/studio/episode-matrix/config`）即完成啟用；不會在任何站台自動套用。
+5. 從設定中移除語言或平台**絕不刪除既有文件**，既有文件仍保留並顯示於矩陣回應的 `extra_documents`（「其他文件」）中。
 
 #### Polaris（親紫之間）範例設定（`studio_episode_matrix`）
 

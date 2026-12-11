@@ -10,7 +10,7 @@
  * 不用的站台完全不會碰到它——沒有頁面、沒有選單、沒有 API client。
  */
 export { studioNav, studioNavGroups } from './nav';
-export { studioApi, todayApi, projectApi, documentApi, cardApi, inboxApi, tagApi, publishingApi, searchApi } from './api';
+export { studioApi, todayApi, projectApi, documentApi, cardApi, inboxApi, tagApi, publishingApi, searchApi, episodeMatrixApi } from './api';
 export { StudioSearchButton, StudioSearchBar, GlobalSearch } from './components/GlobalSearch';
 export { QuickCollectButton, QuickCollectDialog } from './components/QuickCollect';
 export { InboxBadge } from './components/InboxBadge';
@@ -18,4 +18,5 @@ export { STAGES, STAGE_META, PLATFORMS, PLATFORM_META, CARD_KINDS, CARD_KIND_MET
 export type { FlowStep } from './constants';
 export { useCardKinds, useActiveCardKinds, cardKindApi, KIND_COLOR_CLASSES } from './cardKinds';
 export type { CardKindDef, CardKindColor } from './cardKinds';
+export { useEpisodeMatrixConfig, setEpisodeMatrixConfigCache, refreshEpisodeMatrixConfig } from './episodeMatrix';
 export type * from './types';

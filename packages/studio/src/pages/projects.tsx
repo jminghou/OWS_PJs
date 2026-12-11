@@ -1,16 +1,18 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminLayout } from '@ows/admin-app';
-import { ExternalLink, FolderOpen, Link2, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, ExternalLink, FolderOpen, Link2, Plus, Settings, Trash2, X } from 'lucide-react';
 import { contentApi } from '@ows/platform-api';
 import { cardApi, documentApi, projectApi } from '../api';
 import { FLOW_STEPS, PLATFORMS, PLATFORM_META, STAGE_META, STUDIO_ROUTES } from '../constants';
+import { currentIsoWeekTw, isoWeekFromStoredUtc, shiftIsoWeek, useEpisodeMatrixConfig } from '../episodeMatrix';
+import { EpisodeMatrix } from '../components/EpisodeMatrix';
 import { PlatformIcon } from '../components/PlatformIcon';
 import type { FlowStep } from '../constants';
-import type { Card, Platform, Project, ProjectDetail, Stage } from '../types';
+import type { Card, EpisodeMatrixConfig, Platform, Project, ProjectDetail, Stage } from '../types';
 import { CardPicker } from '../components/CardPicker';
 import { NewProjectDialog } from '../components/NewProjectDialog';
 import { TagChips } from '../components/TagChips';
@@ -36,6 +38,22 @@ function ProjectsPageContent() {
   useEffect(() => { setFlow(flowParam); }, [flowParam]);
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [creating, setCreating] = useState(false);
+  const [weekFilter, setWeekFilter] = useState<'all' | 'this' | 'next'>('all');
+  const { config: matrixConfig } = useEpisodeMatrixConfig();
+  const matrixEnabled = matrixConfig.enabled;
+
+  const filteredProjects = useMemo(() => {
+    if (!matrixEnabled || weekFilter === 'all') return projects;
+    const thisWeek = currentIsoWeekTw();
+    const targetWeek = weekFilter === 'this' ? thisWeek : shiftIsoWeek(thisWeek, 1);
+    return projects.filter((p) => {
+      const attrs = p.attributes || {};
+      const tw = typeof attrs.target_week === 'string' ? attrs.target_week.trim() : '';
+      if (tw) return tw === targetWeek;
+      const pub = typeof attrs.target_publish_at === 'string' ? attrs.target_publish_at : null;
+      return isoWeekFromStoredUtc(pub) === targetWeek;
+    });
+  }, [projects, matrixEnabled, weekFilter]);
 
   const loadList = useCallback(() => {
     setLoading(true);
@@ -78,25 +96,99 @@ function ProjectsPageContent() {
                 </optgroup>
               </select>
             </div>
+            <div className="px-3 pb-1.5 flex items-center gap-1.5 text-xs">
+              {matrixEnabled && (
+                <div className="inline-flex items-center gap-1">
+                  {([
+                    { key: 'all', label: '全部' },
+                    { key: 'this', label: '本週' },
+                    { key: 'next', label: '下週' },
+                  ] as const).map((w) => (
+                    <button
+                      key={w.key}
+                      type="button"
+                      onClick={() => setWeekFilter(w.key)}
+                      className={`px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap transition ${
+                        weekFilter === w.key
+                          ? 'bg-foreground text-background font-medium'
+                          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                      }`}
+                    >
+                      {w.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <Link
+                href={STUDIO_ROUTES.episodeMatrix}
+                className="ml-auto inline-flex items-center gap-1 text-muted-foreground hover:text-foreground whitespace-nowrap"
+                title="集數矩陣設定"
+              >
+                <Settings size={12} /> 集數矩陣設定
+              </Link>
+            </div>
             <div className="flex-1 overflow-y-auto border-t border-border/60 mt-1">
-              {loading ? <Empty text="載入中…" /> : projects.length === 0 ? <Empty text="沒有專案" /> : projects.map((p) => (
-                <SidebarItem key={p.id} active={selectedId === p.id} onClick={() => router.push(STUDIO_ROUTES.project(p.id))}>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-foreground truncate flex-1">{p.title}</span>
-                    <StageBadge stage={p.stage} />
-                  </div>
-                  <div className="flex items-center gap-1 mt-1 text-[11px] text-muted-foreground">
-                    {Object.entries(p.document_counts || {}).map(([pl, n]) => <span key={pl} className="inline-flex items-center gap-1" title={PLATFORM_META[pl as Platform]?.label}><PlatformIcon platform={pl as Platform} size={11} />{n}</span>)}
-                    <span className="ml-auto">{relativeTime(p.updated_at)}</span>
-                  </div>
-                </SidebarItem>
-              ))}
+              {loading ? <Empty text="載入中…" /> : filteredProjects.length === 0 ? <Empty text="沒有專案" /> : filteredProjects.map((p) => {
+                const attrs = p.attributes || {};
+                const epCode = matrixEnabled && typeof attrs.episode_code === 'string' && attrs.episode_code.trim() ? attrs.episode_code.trim() : '';
+                const epWeek = matrixEnabled && typeof attrs.target_week === 'string' && attrs.target_week.trim() ? attrs.target_week.trim() : '';
+                const prog = matrixEnabled ? p.progress : undefined;
+                const done = prog ? prog.published + prog.scheduled : 0;
+                const pct = prog && prog.planned > 0 ? Math.min(100, Math.round((done / prog.planned) * 100)) : 0;
+                return (
+                  <SidebarItem key={p.id} active={selectedId === p.id} onClick={() => router.push(STUDIO_ROUTES.project(p.id))}>
+                    <div className="flex items-center gap-1.5">
+                      {prog?.overdue && (
+                        <span
+                          className="h-2 w-2 rounded-full bg-rose-500 flex-shrink-0"
+                          title="此專案有逾期文件"
+                          aria-label="逾期"
+                        />
+                      )}
+                      <span className="text-sm font-medium text-foreground truncate flex-1">{p.title}</span>
+                      <StageBadge stage={p.stage} />
+                    </div>
+                    {matrixEnabled && (epCode || epWeek) && (
+                      <div className="flex items-center gap-1.5 mt-1 text-[10px]">
+                        {epCode && (
+                          <span className="px-1.5 py-0.5 rounded bg-admin-accent-50 text-admin-accent-800 dark:bg-admin-accent-800/40 dark:text-admin-accent-100 font-mono font-medium whitespace-nowrap">
+                            {epCode}
+                          </span>
+                        )}
+                        {epWeek && (
+                          <span className="text-muted-foreground font-mono whitespace-nowrap">{epWeek}</span>
+                        )}
+                      </div>
+                    )}
+                    {matrixEnabled && prog && prog.planned > 0 && (
+                      <div className="flex items-center gap-2 mt-1.5">
+                        <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                          <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="text-[10px] text-muted-foreground tabular-nums whitespace-nowrap">
+                          {done}/{prog.planned}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1 mt-1 text-[11px] text-muted-foreground">
+                      {Object.entries(p.document_counts || {}).map(([pl, n]) => <span key={pl} className="inline-flex items-center gap-1" title={PLATFORM_META[pl as Platform]?.label}><PlatformIcon platform={pl as Platform} size={11} />{n}</span>)}
+                      <span className="ml-auto">{relativeTime(p.updated_at)}</span>
+                    </div>
+                  </SidebarItem>
+                );
+              })}
             </div>
           </div>
         }
       >
         {detail ? (
-          <ProjectDetailView key={detail.id} project={detail} onChanged={() => { loadDetail(); loadList(); }} onDeleted={() => { router.push(STUDIO_ROUTES.projects); loadList(); }} />
+          <ProjectDetailView
+            key={detail.id}
+            project={detail}
+            matrixConfig={matrixConfig}
+            onChanged={() => { loadDetail(); loadList(); }}
+            onDeleted={() => { router.push(STUDIO_ROUTES.projects); loadList(); }}
+          />
         ) : (
           <div className="flex items-center justify-center h-full">
             <EmptyState icon={<FolderOpen size={48} />} title="選擇一個內容專案" description="或建立新專案，把同一主題的觀點、資料與各平台版本收在一起" />
@@ -109,7 +201,9 @@ function ProjectsPageContent() {
   );
 }
 
-function ProjectDetailView({ project, onChanged, onDeleted }: { project: ProjectDetail; onChanged: () => void; onDeleted: () => void }) {
+function ProjectDetailView({ project, matrixConfig, onChanged, onDeleted }: {
+  project: ProjectDetail; matrixConfig: EpisodeMatrixConfig; onChanged: () => void; onDeleted: () => void;
+}) {
   const router = useRouter();
   const [title, setTitle] = useState(project.title);
   const [thesis, setThesis] = useState(project.thesis || '');
@@ -119,6 +213,8 @@ function ProjectDetailView({ project, onChanged, onDeleted }: { project: Project
   const [addingDoc, setAddingDoc] = useState(false);
   const [pickingCard, setPickingCard] = useState(false);
   const [newSource, setNewSource] = useState({ title: '', url: '', note: '' });
+  const [docsExpanded, setDocsExpanded] = useState(false);
+  const matrixEnabled = matrixConfig.enabled;
 
   const save = async () => {
     setSaving(true);
@@ -149,7 +245,7 @@ function ProjectDetailView({ project, onChanged, onDeleted }: { project: Project
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-4 md:p-6 space-y-4">
+    <div className={`${matrixEnabled ? 'max-w-6xl' : 'max-w-4xl'} mx-auto p-4 md:p-6 space-y-4`}>
       <div className="flex flex-col sm:flex-row sm:items-start gap-3">
         <div className="flex-1 min-w-0">
           <input value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }}
@@ -172,8 +268,33 @@ function ProjectDetailView({ project, onChanged, onDeleted }: { project: Project
           placeholder="補充說明、目標讀者、切角（選填）" className={`${inputCls} resize-y mt-2`} />
       </Section>
 
-      <Section title="各平台版本" extra={<button type="button" onClick={() => setAddingDoc(true)} className={`${btnGhost} text-xs py-1`}><Plus size={12} /> 新增版本</button>}>
-        {project.documents.length === 0 ? <Empty text="還沒有任何版本。新增部落格、FB、IG、Threads、電子報或影片腳本。" /> : (
+      {matrixEnabled && (
+        <EpisodeMatrix projectId={project.id} config={matrixConfig} onChanged={onChanged} />
+      )}
+
+      <Section
+        title={matrixEnabled ? `各平台版本清單（${project.documents.length}）` : '各平台版本'}
+        extra={
+          <div className="flex items-center gap-2">
+            {matrixEnabled && (
+              <button
+                type="button"
+                onClick={() => setDocsExpanded((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground whitespace-nowrap"
+              >
+                {docsExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                {docsExpanded ? '收合' : '展開'}
+              </button>
+            )}
+            <button type="button" onClick={() => setAddingDoc(true)} className={`${btnGhost} text-xs py-1 whitespace-nowrap`}><Plus size={12} /> 新增版本</button>
+          </div>
+        }
+      >
+        {matrixEnabled && !docsExpanded ? (
+          <p className="text-xs text-muted-foreground">
+            共 {project.documents.length} 份文件，點右上角「展開」可查看完整清單。
+          </p>
+        ) : project.documents.length === 0 ? <Empty text="還沒有任何版本。新增部落格、FB、IG、Threads、電子報或影片腳本。" /> : (
           <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
             {project.documents.map((d) => (
               <li key={d.id}>

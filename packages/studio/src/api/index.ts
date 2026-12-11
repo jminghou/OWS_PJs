@@ -1,7 +1,9 @@
 import { request } from '@ows/platform-api/client';
 import type {
-  ArticleSettings, EditorOptions, Card, CardKind, CardRef, ContentStatus, Document, InboxItem, InboxStatus, Pagination, Platform,
-  Project, ProjectDetail, Revision, SearchResults, Source, Stage, StudioTag, TagTargetType, TodayResponse,
+  ApplyTemplateResponse, ArticleSettings, Card, CardKind, CardRef, ContentStatus, Document, DocumentMetaPatch,
+  EditorOptions, EpisodeMatrixConfig, EpisodeMatrixConfigResponse, EpisodesWeekResponse, InboxItem, InboxStatus,
+  Pagination, Platform, Project, ProjectDetail, ProjectMatrixResponse, ProjectMetaPatch, Revision, SearchResults,
+  Source, Stage, StudioTag, TagTargetType, TodayResponse,
 } from '../types';
 
 const BASE = '/studio';
@@ -38,7 +40,7 @@ export const documentApi = {
   catalog: (page=1, search='') => request<{items:{id:number;title:string;language:string;status:string;document_id:number|null}[];pagination:Pagination}>(`${BASE}/articles`, {params:{page,search}}),
   adopt: (id: number) => request<{id:number;document:Document}>(`${BASE}/articles/${id}/adopt`, {method:'POST'}),
   list: (projectId: number) => request<{ documents: Document[] }>(`${BASE}/projects/${projectId}/documents`),
-  create: (projectId: number, data: { platform: Platform; language?: string; title?: string; body?: string; content_id?: number; stage?: Stage; summary?: string }) =>
+  create: (projectId: number, data: { platform: Platform; language?: string; title?: string; body?: string; content_id?: number; stage?: Stage; summary?: string; attributes?: Record<string, unknown> }) =>
     request<{ id: number; document: Document }>(`${BASE}/projects/${projectId}/documents`, { method: 'POST', body: JSON.stringify(data) }),
   get: (id: number) => request<Document>(`${BASE}/documents/${id}`),
   update: (id: number, data: Partial<Document> & { tag_ids?: number[] }) =>
@@ -132,7 +134,36 @@ export const searchApi = {
     request<SearchResults>(`${BASE}/search`, { params: { q, types: types?.join(','), limit } }),
 };
 
+export const episodeMatrixApi = {
+  getConfig: () => request<EpisodeMatrixConfigResponse>(`${BASE}/episode-matrix/config`),
+  saveConfig: (config: EpisodeMatrixConfig) =>
+    request<EpisodeMatrixConfigResponse & { message: string }>(`${BASE}/episode-matrix/config`, {
+      method: 'PUT',
+      body: JSON.stringify(config),
+    }),
+  getProjectMatrix: (projectId: number) =>
+    request<ProjectMatrixResponse>(`${BASE}/projects/${projectId}/matrix`),
+  applyTemplate: (projectId: number, data?: { languages?: string[]; platforms?: Platform[]; dry_run?: boolean }) =>
+    request<ApplyTemplateResponse>(`${BASE}/projects/${projectId}/matrix/apply-template`, {
+      method: 'POST',
+      body: JSON.stringify(data || {}),
+    }),
+  patchProjectMeta: (projectId: number, meta: ProjectMetaPatch) =>
+    request<{ message: string; project: Project }>(`${BASE}/projects/${projectId}/meta`, {
+      method: 'PATCH',
+      body: JSON.stringify({ meta }),
+    }),
+  patchDocumentMeta: (documentId: number, meta: DocumentMetaPatch) =>
+    request<{ message: string; document: Document }>(`${BASE}/documents/${documentId}/meta`, {
+      method: 'PATCH',
+      body: JSON.stringify({ meta }),
+    }),
+  getWeek: (params?: { week?: string; owner?: string; language?: string }) =>
+    request<EpisodesWeekResponse>(`${BASE}/episodes/week`, { params }),
+};
+
 export const studioApi = {
   today: todayApi, projects: projectApi, documents: documentApi, cards: cardApi,
   inbox: inboxApi, tags: tagApi, publishing: publishingApi, search: searchApi,
+  episodeMatrix: episodeMatrixApi,
 };

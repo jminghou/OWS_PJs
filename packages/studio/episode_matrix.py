@@ -944,6 +944,7 @@ def map_documents_to_matrix(
         else:
             extras.append(doc)
 
+    extras.sort(key=lambda d: (getattr(d, 'id', 0) or 0))
     return placed, extras
 
 

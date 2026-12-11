@@ -15,7 +15,9 @@ export const STAGE_META: Record<Stage, { label: string; className: string }> = {
   archived:  { label: '封存',   className: 'bg-gray-100 text-gray-400' },
 };
 
-export const PLATFORMS: Platform[] = ['blog', 'facebook', 'instagram', 'threads', 'linkedin', 'newsletter', 'video_script'];
+export const PLATFORMS: Platform[] = [
+  'blog', 'facebook', 'instagram', 'threads', 'linkedin', 'newsletter', 'video_script', 'podcast', 'youtube',
+];
 
 export interface PlatformMeta {
   label: string;
@@ -35,6 +37,8 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
   linkedin:     { label: 'LinkedIn', short: 'LinkedIn', editor: 'plain', maxChars: 3000, hint: '上限 3,000 字；約前 200 字後會被「…顯示更多」收起，重點放最前面' },
   newsletter:   { label: '電子報', short: 'Email', editor: 'rich', hint: '主旨行放在標題欄' },
   video_script: { label: '影片腳本', short: 'Script', editor: 'script', hint: '開場鉤子 → 主體 → 收尾 CTA' },
+  podcast:      { label: 'Podcast', short: 'Podcast', editor: 'script', hint: '節目大綱與 Show Notes；外部音檔連結記於連結面板' },
+  youtube:      { label: 'YouTube', short: 'YT', editor: 'script', hint: '影片腳本與資訊欄說明；影片網址記於連結面板' },
 };
 
 export const CARD_KINDS: CardKind[] = ['viewpoint', 'case', 'research', 'ziwei', 'brand_principle'];
@@ -67,6 +71,7 @@ export const STUDIO_ROUTES = {
   cards: '/admin/studio/cards',
   card: (id: number) => `/admin/studio/cards?id=${id}`,
   cardKinds: '/admin/studio/card-kinds',
+  episodeMatrix: '/admin/studio/episode-matrix',
   publishing: '/admin/studio/publishing',
   tags: '/admin/studio/tags',
   tag: (id: number) => `/admin/studio/tags?id=${id}`,

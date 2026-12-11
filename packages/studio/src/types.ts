@@ -3,7 +3,8 @@
 export type Stage =
   | 'collect' | 'organize' | 'ideate' | 'write' | 'edit' | 'scheduled' | 'published' | 'archived';
 
-export type Platform = 'blog' | 'facebook' | 'instagram' | 'threads' | 'linkedin' | 'newsletter' | 'video_script';
+export type Platform =
+  | 'blog' | 'facebook' | 'instagram' | 'threads' | 'linkedin' | 'newsletter' | 'video_script' | 'podcast' | 'youtube';
 
 /** 卡片類型代碼；清單可在後台「卡片類型」設定，預設五種見 cardKinds.ts。 */
 export type CardKind = string;
@@ -46,6 +47,15 @@ export interface Project {
   updated_at: string | null;
   tags?: StudioTag[];
   document_counts?: Record<string, number>;
+  progress?: ProjectListProgress;
+}
+
+export interface ProjectListProgress {
+  planned: number;
+  published: number;
+  scheduled: number;
+  total_docs: number;
+  overdue: boolean;
 }
 
 export interface ContentSummary {
@@ -203,4 +213,192 @@ export interface SearchResults {
     files?: Array<{ id: number; filename: string; public_url: string; mime_type: string | null; snippet: string }>;
     articles?: Array<{ id: number; title: string; slug: string; status: string; document_id: number | null; snippet: string }>;
   };
+}
+
+// ==================== 集數矩陣（Episode Matrix） ====================
+
+export type LinkStatus = 'draft' | 'ready' | 'published' | 'broken';
+
+export interface ExternalLink {
+  id?: string;
+  type: string;
+  label: string;
+  url: string;
+  language: string;
+  status: LinkStatus;
+  note?: string;
+  updated_at?: string;
+}
+
+export interface EpisodeMatrixLanguage {
+  code: string;
+  label: string;
+  owner: string;
+  active: boolean;
+}
+
+export interface EpisodeMatrixPlatform {
+  code: Platform;
+  label: string;
+  slots: number;
+  lead_days: number;
+}
+
+export interface EpisodeMatrixConfig {
+  enabled: boolean;
+  master_language: string;
+  episode_code_format: string;
+  languages: EpisodeMatrixLanguage[];
+  platforms: EpisodeMatrixPlatform[];
+  language_platforms: Record<string, Platform[]>;
+  link_types: string[];
+}
+
+export interface EpisodeMatrixConfigResponse {
+  config: EpisodeMatrixConfig;
+  preset: EpisodeMatrixConfig;
+  platforms: Platform[];
+  link_types: string[];
+  link_statuses: LinkStatus[];
+}
+
+export type MatrixDocBadge = 'review_pending' | 'overdue' | 'missing_link' | 'source_changed';
+
+export interface MatrixDocument extends Document {
+  badges: MatrixDocBadge[];
+  effective_owner: string;
+}
+
+export interface MatrixColumn {
+  code: string;
+  label: string;
+  owner: string;
+  active: boolean;
+  is_master: boolean;
+}
+
+export interface MatrixRow {
+  platform: Platform;
+  label: string;
+  slot: number;
+  slots: number;
+  lead_days: number;
+}
+
+export interface MatrixCell {
+  platform: Platform;
+  slot: number;
+  language: string;
+  planned: boolean;
+  document: MatrixDocument | null;
+}
+
+export interface MatrixProject extends Project {
+  episode_code?: string | null;
+  target_week?: string | null;
+  target_publish_at?: string | null;
+  links: ExternalLink[];
+}
+
+export interface MatrixProgress {
+  planned: number;
+  created: number;
+  scheduled: number;
+  published: number;
+  done_ratio: number;
+}
+
+export interface ProjectMatrixResponse {
+  enabled: boolean;
+  project: MatrixProject;
+  columns: MatrixColumn[];
+  rows: MatrixRow[];
+  cells: MatrixCell[];
+  extra_documents: MatrixDocument[];
+  progress: MatrixProgress;
+}
+
+export interface TemplatePlanItem {
+  platform: Platform;
+  slot: number;
+  language: string;
+  title: string;
+  is_master: boolean;
+}
+
+export interface TemplateSkippedItem {
+  platform: Platform;
+  slot: number;
+  language: string;
+  reason: string;
+}
+
+export interface ApplyTemplateResponse {
+  dry_run: boolean;
+  created: number[];
+  would_create?: TemplatePlanItem[];
+  skipped: TemplateSkippedItem[];
+  matrix: ProjectMatrixResponse;
+}
+
+export interface ProjectMetaPatch {
+  episode_code?: string | null;
+  target_week?: string | null;
+  target_publish_at?: string | null;
+  links?: ExternalLink[] | null;
+}
+
+export interface DocumentMetaPatch {
+  slot_index?: number | null;
+  format?: string | null;
+  owner?: string | null;
+  target_publish_at?: string | null;
+  links?: ExternalLink[] | null;
+}
+
+export type WeekExceptionKind = 'overdue' | 'due_soon_unscheduled' | 'missing_link' | 'review_pending';
+
+export interface WeekProjectSummary {
+  id: number;
+  title: string;
+  slug: string;
+  stage: Stage;
+  episode_code?: string | null;
+  target_week?: string | null;
+  target_publish_at?: string | null;
+}
+
+export interface WeekEpisodeItem {
+  project: WeekProjectSummary;
+  episode_code?: string | null;
+  target_publish_at?: string | null;
+  progress: MatrixProgress;
+}
+
+export interface WeekExceptionDoc {
+  id: number;
+  project_id: number;
+  title: string | null;
+  platform: Platform;
+  language: string;
+  stage: Stage;
+  slot_index?: number | null;
+  scheduled_at?: string | null;
+  target_publish_at?: string | null;
+  published_url?: string | null;
+}
+
+export interface WeekExceptionItem {
+  kind: WeekExceptionKind;
+  document: WeekExceptionDoc;
+  project: WeekProjectSummary;
+  language: string;
+  owner: string;
+}
+
+export interface EpisodesWeekResponse {
+  enabled: boolean;
+  week?: string;
+  episodes: WeekEpisodeItem[];
+  exceptions: WeekExceptionItem[];
 }
