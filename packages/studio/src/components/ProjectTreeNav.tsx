@@ -5,6 +5,7 @@ import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from 
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
+  Check,
   ChevronDown,
   ChevronRight,
   ExternalLink,
@@ -12,6 +13,7 @@ import {
   FolderInput,
   FolderOpen,
   FolderPlus,
+  ListFilter,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -200,6 +202,10 @@ function ProjectTreeNavInner() {
   }, []);
 
   // 互動狀態
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filterPos, setFilterPos] = useState<{ left: number; top: number } | null>(null);
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   const [creatingProjectForFolder, setCreatingProjectForFolder] = useState<string | null | undefined>(undefined);
   const [newFolderParentId, setNewFolderParentId] = useState<string | null | undefined>(undefined);
@@ -223,15 +229,24 @@ function ProjectTreeNavInner() {
     };
   }, []);
 
-  // Esc 關閉右鍵選單
   useEffect(() => {
-    if (!menu) return;
+    if (searchOpen) {
+      searchInputRef.current?.focus();
+    }
+  }, [searchOpen]);
+
+  // Esc 關閉右鍵選單與篩選浮層
+  useEffect(() => {
+    if (!menu && !filterOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenu(null);
+      if (e.key === 'Escape') {
+        setMenu(null);
+        setFilterOpen(false);
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [menu]);
+  }, [menu, filterOpen]);
 
   const setExpandedState = useCallback((updater: (prev: Record<string, boolean>) => Record<string, boolean>) => {
     setExpanded((prev) => {
@@ -596,6 +611,7 @@ function ProjectTreeNavInner() {
   };
 
   const openMenuAt = (x: number, y: number, next: Omit<Extract<ContextMenuState, { kind: 'folder' }>, 'x' | 'y'> | Omit<Extract<ContextMenuState, { kind: 'project' }>, 'x' | 'y'>) => {
+    setFilterOpen(false);
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
     const clampedX = Math.max(8, Math.min(x, vw - 172));
@@ -603,12 +619,30 @@ function ProjectTreeNavInner() {
     setMenu({ ...next, x: clampedX, y: clampedY } as ContextMenuState);
   };
 
+  const toggleFilterPopover = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    if (filterOpen) {
+      setFilterOpen(false);
+      return;
+    }
+    setMenu(null);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const popW = 220;
+    const popH = 260;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+    setFilterPos({
+      left: Math.max(8, Math.min(rect.left, vw - popW - 8)),
+      top: Math.max(8, Math.min(rect.bottom + 4, vh - popH - 8)),
+    });
+    setFilterOpen(true);
+  };
+
   const renderNewFolderInline = (parentId: string | null, depth: number) => (
     <div
-      style={{ paddingLeft: `${depth * 12 + 6}px` }}
-      className="flex items-center gap-1 pr-1 py-1"
+      style={{ paddingLeft: `${depth * 12 + 4}px` }}
+      className="flex items-center gap-1 pr-0.5 py-0.5"
     >
-      <FolderPlus size={12} className="text-muted-foreground flex-shrink-0" />
+      <FolderPlus size={13} className="text-muted-foreground flex-shrink-0" />
       <input
         autoFocus
         value={newFolderName}
@@ -630,15 +664,18 @@ function ProjectTreeNavInner() {
         type="button"
         disabled={busy || !newFolderName.trim()}
         onClick={() => void submitNewFolder()}
-        className="px-1.5 py-0.5 text-[11px] rounded bg-admin-accent-600 text-white hover:bg-admin-accent-700 disabled:opacity-40"
+        className="inline-flex items-center justify-center w-5 h-5 rounded text-admin-accent-700 hover:bg-muted dark:text-admin-accent-300 disabled:opacity-40 flex-shrink-0"
+        aria-label="建立資料夾"
+        title="建立"
       >
-        建立
+        <Check size={13} />
       </button>
       <button
         type="button"
         onClick={() => { setNewFolderParentId(undefined); setNewFolderName(''); }}
-        className="p-0.5 text-muted-foreground hover:text-foreground"
+        className="inline-flex items-center justify-center w-5 h-5 rounded text-muted-foreground hover:bg-muted hover:text-foreground flex-shrink-0"
         aria-label="取消"
+        title="取消"
       >
         <X size={12} />
       </button>
@@ -649,8 +686,6 @@ function ProjectTreeNavInner() {
     const isSelected = selectedId === project.id;
     const isDragging = draggingKey === `p:${project.id}`;
     const prog = project.progress;
-    const done = prog ? prog.published + prog.scheduled : 0;
-    const pct = prog && prog.planned > 0 ? Math.min(100, Math.round((done / prog.planned) * 100)) : 0;
     const stageMeta = STAGE_META[project.stage];
     const tooltip = [
       project.title,
@@ -669,56 +704,36 @@ function ProjectTreeNavInner() {
           openMenuAt(e.clientX, e.clientY, { kind: 'project', project });
         }}
         style={{ paddingLeft: `${depth * 12 + 6}px` }}
-        className={`group flex items-center gap-1 pr-1 min-h-[26px] py-0.5 rounded-md text-xs transition-colors ${
+        className={`relative group flex items-center h-[26px] rounded-lg text-[13px] transition-colors ${
           isDragging ? 'opacity-40' : ''
         } ${
           isSelected
             ? 'bg-admin-accent-100 text-admin-accent-800 font-medium dark:bg-admin-accent-800/40 dark:text-admin-accent-100'
-            : 'text-foreground/90 hover:bg-muted'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
         }`}
       >
         <Link
           href={STUDIO_ROUTES.project(project.id)}
           draggable={false}
+          title={tooltip}
           onClick={() => {
             setActiveFolderId(project.folder_id && folderById.has(project.folder_id) ? project.folder_id : null);
           }}
-          className="flex items-center gap-1.5 flex-1 min-w-0 py-0.5"
+          className="flex items-center gap-1.5 flex-1 min-w-0 h-full pr-1.5"
         >
           <span
             className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${STAGE_DOT_CLS[project.stage] ?? 'bg-gray-400'}`}
             title={stageMeta?.label ?? project.stage}
           />
+          <span className="truncate flex-1 min-w-0" title={tooltip}>
+            {project.title}
+          </span>
           {prog?.overdue && (
             <span
               className="w-1.5 h-1.5 rounded-full bg-rose-500 flex-shrink-0"
               title="此專案有逾期文件"
               aria-label="逾期"
             />
-          )}
-          <span className="truncate flex-1 min-w-0" title={tooltip}>
-            {project.title}
-          </span>
-          {project.episode_code && (
-            <span
-              className="text-[10px] font-mono text-muted-foreground truncate max-w-[64px] flex-shrink-0"
-              title={project.episode_code}
-            >
-              {project.episode_code}
-            </span>
-          )}
-          {prog && prog.planned > 0 && (
-            <span
-              className="inline-flex items-center gap-1 flex-shrink-0"
-              title={`進度 ${done}/${prog.planned}（已發布 ${prog.published}、排程 ${prog.scheduled}）`}
-            >
-              <span className="w-5 h-1 rounded-full bg-muted overflow-hidden hidden sm:inline-block">
-                <span className="block h-full bg-emerald-500" style={{ width: `${pct}%` }} />
-              </span>
-              <span className="text-[10px] text-muted-foreground tabular-nums">
-                {done}/{prog.planned}
-              </span>
-            </span>
           )}
         </Link>
         <button
@@ -728,11 +743,15 @@ function ProjectTreeNavInner() {
             const rect = e.currentTarget.getBoundingClientRect();
             openMenuAt(rect.right - 150, rect.bottom + 4, { kind: 'project', project });
           }}
-          className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-background/60 flex-shrink-0"
+          className={`absolute right-0.5 top-1/2 -translate-y-1/2 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus:opacity-100 focus:pointer-events-auto inline-flex items-center justify-center w-5 h-5 rounded text-muted-foreground hover:text-foreground transition-opacity ${
+            isSelected
+              ? 'bg-admin-accent-100 dark:bg-admin-accent-800'
+              : 'bg-muted'
+          }`}
           aria-label="專案選單"
           title="更多操作"
         >
-          <MoreHorizontal size={12} />
+          <MoreHorizontal size={13} />
         </button>
       </div>
     );
@@ -772,15 +791,15 @@ function ProjectTreeNavInner() {
             e.preventDefault();
             openMenuAt(e.clientX, e.clientY, { kind: 'folder', folder, depth });
           }}
-          style={{ paddingLeft: `${(depth - 1) * 12 + 4}px` }}
-          className={`group flex items-center gap-1 pr-1 min-h-[26px] py-0.5 rounded-md text-xs select-none transition-colors ${
+          style={{ paddingLeft: `${(depth - 1) * 12 + 2}px` }}
+          className={`relative group flex items-center gap-1 pr-1.5 h-[26px] rounded-lg text-[13px] select-none transition-colors cursor-pointer ${
             isDragging ? 'opacity-40' : ''
           } ${
             isDropTarget
-              ? 'ring-1 ring-admin-accent-500 bg-admin-accent-50 dark:bg-admin-accent-800/40'
+              ? 'ring-1 ring-admin-accent-500 bg-admin-accent-50 text-foreground dark:bg-admin-accent-800/40'
               : isActiveFolder
-                ? 'bg-muted/80 text-foreground'
-                : 'text-foreground/90 hover:bg-muted/60'
+                ? 'bg-muted/70 text-foreground hover:bg-muted'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
           }`}
           onClick={() => {
             if (isRenaming) return;
@@ -800,7 +819,7 @@ function ProjectTreeNavInner() {
             {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           </button>
           {isOpen ? (
-            <FolderOpen size={13} className="text-admin-accent-600 dark:text-admin-accent-300 flex-shrink-0" />
+            <FolderOpen size={13} className="text-muted-foreground flex-shrink-0" />
           ) : (
             <Folder size={13} className="text-muted-foreground flex-shrink-0" />
           )}
@@ -825,11 +844,8 @@ function ProjectTreeNavInner() {
             />
           ) : (
             <>
-              <span className="truncate flex-1 min-w-0 font-medium" title={folder.name}>
+              <span className="truncate flex-1 min-w-0" title={`${folder.name}（${totalCount}）`}>
                 {folder.name}
-              </span>
-              <span className="text-[10px] text-muted-foreground tabular-nums flex-shrink-0">
-                {totalCount}
               </span>
               <button
                 type="button"
@@ -838,18 +854,18 @@ function ProjectTreeNavInner() {
                   const rect = e.currentTarget.getBoundingClientRect();
                   openMenuAt(rect.right - 150, rect.bottom + 4, { kind: 'folder', folder, depth });
                 }}
-                className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-background/60 flex-shrink-0"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus:opacity-100 focus:pointer-events-auto inline-flex items-center justify-center w-5 h-5 rounded bg-muted text-muted-foreground hover:text-foreground transition-opacity"
                 aria-label="資料夾選單"
                 title="資料夾操作"
               >
-                <MoreHorizontal size={12} />
+                <MoreHorizontal size={13} />
               </button>
             </>
           )}
         </div>
 
         {isOpen && (
-          <div>
+          <div className="space-y-0.5 mt-0.5">
             {newFolderParentId === folder.id && renderNewFolderInline(folder.id, depth)}
             {childFolders.map((child) => renderFolderNode(child, depth + 1))}
             {directProjects.map((proj) => renderProjectRow(proj, depth))}
@@ -863,144 +879,121 @@ function ProjectTreeNavInner() {
   const rootProjects = projectsByFolder.get(null) ?? [];
   const hasFolders = folders.length > 0;
   const activeFolder = activeFolderId ? folderById.get(activeFolderId) ?? null : null;
+  const searchExpanded = searchOpen || search.length > 0;
+  const hasNonDefaultFilter =
+    weekFilter !== 'all' || includeArchived || stageFilter !== 'all' || flowFilter !== null;
+  const iconBtnCls =
+    'relative inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors flex-shrink-0';
 
   return (
-    <div className="rounded-lg border border-border/70 bg-background/50 overflow-hidden">
-      {/* 精簡標頭：搜尋、篩選、動作按鈕 */}
-      <div className="p-1.5 space-y-1.5 border-b border-border/60 bg-muted/20">
-        {/* 搜尋列 */}
-        <div className="relative flex items-center">
-          <Search size={12} className="absolute left-2 text-muted-foreground pointer-events-none" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="搜尋標題或集數代碼…"
-            className="w-full pl-6 pr-6 py-1 text-xs rounded-md bg-background border border-border/70 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-admin-accent-500"
-          />
-          {search && (
+    <div className="min-w-0">
+      {/* 單列精簡工具列（約 28px 高）：搜尋、篩選、設定、新增專案、新增資料夾 */}
+      <div className="flex items-center gap-0.5 h-7 mb-0.5">
+        {searchExpanded ? (
+          <div className="flex items-center gap-1 flex-1 min-w-0 h-6 px-1.5 rounded-md bg-muted/60 focus-within:bg-muted">
+            <Search size={13} className="text-muted-foreground flex-shrink-0" />
+            <input
+              ref={searchInputRef}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onBlur={() => {
+                if (!search.trim()) {
+                  setSearch('');
+                  setSearchOpen(false);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setSearch('');
+                  setSearchOpen(false);
+                }
+              }}
+              placeholder="搜尋…"
+              aria-label="搜尋專案標題或集數代碼"
+              className="flex-1 min-w-0 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+            />
             <button
               type="button"
-              onClick={() => setSearch('')}
-              className="absolute right-1.5 text-muted-foreground hover:text-foreground"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setSearch('');
+                setSearchOpen(false);
+              }}
+              className="text-muted-foreground hover:text-foreground flex-shrink-0"
               aria-label="清除搜尋"
+              title="清除搜尋"
             >
-              <X size={11} />
+              <X size={12} />
             </button>
-          )}
-        </div>
-
-        {/* 流程／階段下拉選單 + 集數矩陣設定 */}
-        <div className="flex items-center gap-1">
-          <select
-            value={flowFilter ? `flow:${flowFilter}` : stageFilter}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v.startsWith('flow:')) {
-                setFlowFilter(v.slice(5) as FlowStep);
-                setStageFilter('all');
-              } else {
-                setFlowFilter(null);
-                setStageFilter(v as Stage | 'all');
-              }
-            }}
-            aria-label="依流程或階段篩選"
-            className="flex-1 min-w-0 text-[11px] border border-border/70 rounded px-1.5 py-0.5 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-admin-accent-500"
-          >
-            <option value="all">全部（不含封存）</option>
-            <optgroup label="流程">
-              {FLOW_STEPS.map((s) => (
-                <option key={s.key} value={`flow:${s.key}`}>{s.label}</option>
-              ))}
-            </optgroup>
-            <optgroup label="階段">
-              {(Object.keys(STAGE_META) as Stage[]).map((s) => (
-                <option key={s} value={s}>{STAGE_META[s].label}</option>
-              ))}
-            </optgroup>
-          </select>
-          <Link
-            href={STUDIO_ROUTES.episodeMatrix}
-            title="集數矩陣設定"
-            aria-label="集數矩陣設定"
-            className="p-1 rounded text-muted-foreground hover:bg-muted hover:text-foreground flex-shrink-0"
-          >
-            <Settings size={13} />
-          </Link>
-        </div>
-
-        {/* 週次分頁 + 含封存開關 */}
-        <div className="flex items-center justify-between gap-1 text-[11px]">
-          <div className="inline-flex items-center gap-0.5">
-            {([
-              { key: 'all', label: '全部' },
-              { key: 'this', label: '本週' },
-              { key: 'next', label: '下週' },
-            ] as const).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setWeekFilter(tab.key)}
-                className={`px-1.5 py-0.5 rounded transition-colors ${
-                  weekFilter === tab.key
-                    ? 'bg-foreground text-background font-medium'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
           </div>
-          <label className="inline-flex items-center gap-1 text-[11px] text-muted-foreground cursor-pointer select-none whitespace-nowrap">
-            <input
-              type="checkbox"
-              checked={includeArchived}
-              onChange={(e) => setIncludeArchived(e.target.checked)}
-              className="w-3 h-3 rounded border-border accent-admin-accent-600"
+        ) : (
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            title="搜尋"
+            aria-label="搜尋"
+            className={iconBtnCls}
+          >
+            <Search size={14} />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={toggleFilterPopover}
+          title="篩選"
+          aria-label="篩選"
+          aria-expanded={filterOpen}
+          className={`${iconBtnCls} ${filterOpen ? 'bg-muted text-foreground' : ''}`}
+        >
+          <ListFilter size={14} />
+          {hasNonDefaultFilter && (
+            <span
+              className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-admin-accent-600 dark:bg-admin-accent-300"
+              aria-hidden="true"
             />
-            含封存
-          </label>
-        </div>
+          )}
+        </button>
 
-        {/* 新增專案／新增資料夾 + 展開/收合 */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setCreatingProjectForFolder(activeFolder ? activeFolder.id : null)}
-            title={activeFolder ? `在「${activeFolder.name}」中建立新專案` : '建立新專案'}
-            className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1 text-[11px] font-medium rounded bg-admin-accent-600 text-white hover:bg-admin-accent-700 transition-colors whitespace-nowrap"
-          >
-            <Plus size={12} /> 新專案
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setNewFolderParentId(null);
-              setNewFolderName('');
-            }}
-            title="在根目錄建立新資料夾"
-            className="flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1 text-[11px] font-medium rounded border border-border bg-background text-foreground hover:bg-muted transition-colors whitespace-nowrap"
-          >
-            <FolderPlus size={12} /> 新資料夾
-          </button>
-        </div>
-
-        {hasFolders && (
-          <div className="flex items-center justify-between text-[10px] text-muted-foreground px-0.5">
-            <span className="truncate">
-              {activeFolder ? `目標：${activeFolder.name}` : '根目錄'}
-            </span>
-            <div className="inline-flex items-center gap-1.5 flex-shrink-0">
-              <button type="button" onClick={expandAll} className="hover:text-foreground">全部展開</button>
-              <span>·</span>
-              <button type="button" onClick={collapseAll} className="hover:text-foreground">全部收合</button>
-            </div>
+        {!searchExpanded && (
+          <div className="ml-auto flex items-center gap-0.5">
+            <Link
+              href={STUDIO_ROUTES.episodeMatrix}
+              title="集數矩陣設定"
+              aria-label="集數矩陣設定"
+              className={iconBtnCls}
+            >
+              <Settings size={14} />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setCreatingProjectForFolder(activeFolder ? activeFolder.id : null)}
+              title={activeFolder ? `新專案（加入「${activeFolder.name}」）` : '新專案'}
+              aria-label="新專案"
+              className={iconBtnCls}
+            >
+              <Plus size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setNewFolderParentId(null);
+                setNewFolderName('');
+              }}
+              title="新資料夾"
+              aria-label="新資料夾"
+              className={iconBtnCls}
+            >
+              <FolderPlus size={14} />
+            </button>
           </div>
         )}
       </div>
 
       {/* 衝突／錯誤提示列 */}
       {notice && (
-        <div className="flex items-start gap-1.5 px-2 py-1.5 text-[11px] bg-amber-50 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100 border-b border-amber-200/70 dark:border-amber-800/60">
+        <div className="flex items-start gap-1.5 mb-1 px-2 py-1.5 rounded-md text-[11px] bg-amber-50 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100 border border-amber-200/70 dark:border-amber-800/60">
           <span className="flex-1 leading-snug">{notice}</span>
           <button type="button" onClick={() => setNotice(null)} className="p-0.5 opacity-70 hover:opacity-100" aria-label="關閉提示">
             <X size={11} />
@@ -1011,7 +1004,7 @@ function ProjectTreeNavInner() {
       {/* 獨立捲動樹狀清單 */}
       <div
         style={{ height: treeHeight }}
-        className="overflow-y-auto px-1 py-1 space-y-0.5"
+        className="overflow-y-auto py-0.5 space-y-0.5"
       >
         {newFolderParentId === null && renderNewFolderInline(null, 0)}
 
@@ -1050,10 +1043,9 @@ function ProjectTreeNavInner() {
                 <button
                   type="button"
                   onClick={() => setActiveFolderId(null)}
-                  className="w-full flex items-center justify-between px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:text-foreground"
+                  className="w-full flex items-center px-1.5 py-0.5 text-[11px] text-muted-foreground/80 hover:text-foreground"
                 >
                   <span>未分類</span>
-                  <span className="tabular-nums">{rootProjects.length}</span>
                 </button>
                 {rootProjects.length > 0 ? (
                   <div className="space-y-0.5">
@@ -1095,12 +1087,149 @@ function ProjectTreeNavInner() {
         title="拖曳調整高度，雙擊重設"
         onMouseDown={startHeightResize}
         onDoubleClick={resetTreeHeight}
-        className={`h-2 flex items-center justify-center cursor-row-resize border-t border-border/60 transition-colors ${
-          resizingHeight ? 'bg-admin-accent-500/25' : 'bg-muted/30 hover:bg-muted/70'
-        }`}
+        className="group/grip h-2 flex items-center justify-center cursor-row-resize select-none"
       >
-        <span className="w-7 h-0.5 rounded-full bg-muted-foreground/40" />
+        <span
+          className={`w-8 h-[3px] rounded-full transition-colors ${
+            resizingHeight
+              ? 'bg-admin-accent-500/60'
+              : 'bg-border/50 group-hover/grip:bg-muted-foreground/50'
+          }`}
+        />
       </div>
+
+      {/* 篩選條件浮層（fixed 定位，避免被捲動區裁切） */}
+      {filterOpen && filterPos && (
+        <>
+          <div className="fixed inset-0 z-[70]" onClick={() => setFilterOpen(false)} />
+          <div
+            role="dialog"
+            aria-label="專案篩選"
+            style={{ left: filterPos.left, top: filterPos.top }}
+            className="fixed z-[71] w-[220px] rounded-lg border border-border bg-popover text-popover-foreground shadow-lg p-2.5 space-y-2.5 text-xs"
+          >
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium text-muted-foreground">範圍</div>
+              <div className="grid grid-cols-3 gap-1">
+                {([
+                  { key: 'all', label: '全部' },
+                  { key: 'this', label: '本週' },
+                  { key: 'next', label: '下週' },
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setWeekFilter(tab.key)}
+                    className={`px-2 py-1 rounded-md text-xs transition-colors ${
+                      weekFilter === tab.key
+                        ? 'bg-admin-accent-100 text-admin-accent-800 font-medium dark:bg-admin-accent-800/40 dark:text-admin-accent-100'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium text-muted-foreground">狀態</div>
+              <div className="grid grid-cols-2 gap-1">
+                {([
+                  { val: false, label: '不含封存' },
+                  { val: true, label: '含封存' },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setIncludeArchived(opt.val)}
+                    className={`px-2 py-1 rounded-md text-xs transition-colors ${
+                      includeArchived === opt.val
+                        ? 'bg-admin-accent-100 text-admin-accent-800 font-medium dark:bg-admin-accent-800/40 dark:text-admin-accent-100'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="ows-tree-stage-filter" className="block text-[11px] font-medium text-muted-foreground">
+                階段
+              </label>
+              <select
+                id="ows-tree-stage-filter"
+                value={flowFilter ? `flow:${flowFilter}` : stageFilter}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v.startsWith('flow:')) {
+                    setFlowFilter(v.slice(5) as FlowStep);
+                    setStageFilter('all');
+                  } else {
+                    setFlowFilter(null);
+                    setStageFilter(v as Stage | 'all');
+                  }
+                }}
+                className="w-full text-xs border border-border rounded-md px-2 py-1 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-admin-accent-500"
+              >
+                <option value="all">全部階段</option>
+                <optgroup label="流程">
+                  {FLOW_STEPS.map((s) => (
+                    <option key={s.key} value={`flow:${s.key}`}>{s.label}</option>
+                  ))}
+                </optgroup>
+                <optgroup label="階段">
+                  {(Object.keys(STAGE_META) as Stage[]).map((s) => (
+                    <option key={s} value={s}>{STAGE_META[s].label}</option>
+                  ))}
+                </optgroup>
+              </select>
+            </div>
+
+            {(hasFolders || hasNonDefaultFilter) && (
+              <div className="pt-2 border-t border-border/60 flex items-center justify-between text-[11px] text-muted-foreground">
+                {hasFolders ? (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={expandAll}
+                      className="hover:text-foreground transition-colors"
+                    >
+                      全部展開
+                    </button>
+                    <span>·</span>
+                    <button
+                      type="button"
+                      onClick={collapseAll}
+                      className="hover:text-foreground transition-colors"
+                    >
+                      全部收合
+                    </button>
+                  </div>
+                ) : (
+                  <span />
+                )}
+                {hasNonDefaultFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWeekFilter('all');
+                      setIncludeArchived(false);
+                      setStageFilter('all');
+                      setFlowFilter(null);
+                    }}
+                    className="hover:text-foreground transition-colors"
+                  >
+                    重設
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
       {/* 右鍵／選單浮層（fixed 定位，避免被捲動區裁切） */}
       {menu && (

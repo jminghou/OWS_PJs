@@ -140,13 +140,13 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
   };
 
   const groupKey = (g: AdminNavGroup, idx: number) => g.label || `g${idx}`;
-  const isCollapsed = (g: AdminNavGroup, idx: number) => {
+  const isCollapsed = (g: AdminNavGroup, idx: number, activeInside: boolean) => {
     const k = groupKey(g, idx);
-    return k in collapsed ? collapsed[k] : !!g.defaultCollapsed;
+    return k in collapsed ? collapsed[k] : (!!g.defaultCollapsed && !activeInside);
   };
-  const toggleGroup = (g: AdminNavGroup, idx: number) => {
+  const toggleGroup = (g: AdminNavGroup, idx: number, activeInside: boolean) => {
     const k = groupKey(g, idx);
-    const next = { ...collapsed, [k]: !isCollapsed(g, idx) };
+    const next = { ...collapsed, [k]: !isCollapsed(g, idx, activeInside) };
     setCollapsed(next);
     try { window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next)); } catch { /* ignore */ }
   };
@@ -161,7 +161,7 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
     <nav className="flex-1 overflow-y-auto px-3 py-3">
       {visible.map((g, idx) => {
         const activeInside = g.items.some((i) => isNavActive(pathname, i.href));
-        const closed = g.collapsible && isCollapsed(g, idx) && !activeInside;
+        const closed = !!g.collapsible && isCollapsed(g, idx, activeInside);
         const nested = !!g.label;
         const headerCls = `w-full flex items-center gap-2 px-2.5 py-2.5 lg:py-2 rounded-lg text-[15px] lg:text-sm font-semibold ${
           activeInside ? 'text-admin-accent-700 dark:text-admin-accent-200' : 'text-foreground'
@@ -172,7 +172,7 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
               g.collapsible ? (
                 <button
                   type="button"
-                  onClick={() => toggleGroup(g, idx)}
+                  onClick={() => toggleGroup(g, idx, activeInside)}
                   aria-expanded={!closed}
                   className={`${headerCls} hover:bg-muted`}
                 >
@@ -207,7 +207,7 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
                         {item.badge && <span className="flex-shrink-0 text-xs text-muted-foreground">{item.badge}</span>}
                       </Link>
                       {item.panel && (
-                        <div className="mt-1 mb-1.5">
+                        <div className="mt-0.5 mb-1.5 ml-[19px] pl-2 border-l border-border">
                           {item.panel}
                         </div>
                       )}
