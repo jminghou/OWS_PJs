@@ -48,7 +48,7 @@ function WorkspaceContent({docId}: {docId: number | null}) {
   useEffect(() => { documentApi.options().then(setOptions).catch(e => setError(e.message)); }, []);
   // < lg 時右側資訊欄預設收起（在手機上是全螢幕覆蓋層，不該一進來就蓋住編輯器）
   useEffect(() => {
-    if (window.matchMedia?.('(max-width: 1023.98px)').matches) setRightOpen(false);
+    if (window.matchMedia?.('(max-width: 1279.98px)').matches) setRightOpen(false);
   }, []);
 
   // 沒帶 ?doc= 時列出最近編輯的文件供挑選
@@ -253,11 +253,11 @@ function WorkspaceContent({docId}: {docId: number | null}) {
       {error && <p role="alert" className="p-3 text-destructive">{error}</p>}
       <div className="flex h-full">
         {/* 左：專案文件清單（lg 以上常駐；以下為抽屜） */}
-        <aside className="hidden lg:flex w-[240px] flex-shrink-0 border-r border-border bg-card flex-col">
+        <aside className="hidden xl:flex w-[240px] flex-shrink-0 border-r border-border bg-card flex-col">
           {docList}
         </aside>
         {docsOpen && (
-          <div className="lg:hidden fixed inset-0 z-50" onClick={(e) => { if ((e.target as Element).closest('a')) setDocsOpen(false); }}>
+          <div className="xl:hidden fixed inset-0 z-50" onClick={(e) => { if ((e.target as Element).closest('a')) setDocsOpen(false); }}>
             <div className="absolute inset-0 bg-black/40" onClick={() => setDocsOpen(false)} />
             <aside className="absolute inset-y-0 left-0 w-[85%] max-w-xs bg-card border-r border-border shadow-xl flex flex-col pb-[env(safe-area-inset-bottom)]">
               <div className="flex items-center justify-between h-12 pl-4 pr-1 border-b border-border flex-shrink-0">
@@ -270,7 +270,7 @@ function WorkspaceContent({docId}: {docId: number | null}) {
         )}
 
         {/* 中：編輯器 */}
-        <div className="flex-1 min-w-0 flex flex-col bg-card">
+        <div className="flex-1 min-w-0 lg:min-w-[480px] flex flex-col bg-card">
           {!docId ? (
             <div className="max-w-2xl mx-auto w-full p-8">
               {recent.length === 0 ? (
@@ -301,22 +301,22 @@ function WorkspaceContent({docId}: {docId: number | null}) {
           ) : (
             <>
               {/* 工具列：手機只留「版本／狀態／儲存狀態／發布／⋯」，標籤與階段換到第二行 */}
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 sm:px-4 py-1.5 lg:py-0 lg:h-12 border-b border-border/60 flex-shrink-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 sm:px-4 py-1.5 xl:py-0 xl:min-h-[3rem] border-b whitespace-nowrap border-border/60 flex-shrink-0">
                 <button type="button" onClick={() => setDocsOpen(true)} aria-label="版本清單"
-                  className="lg:hidden flex items-center justify-center w-10 h-10 -ml-1 rounded-md text-muted-foreground hover:bg-muted"><Files size={18} /></button>
+                  className="xl:hidden shrink-0 flex items-center justify-center w-10 h-10 -ml-1 rounded-md text-muted-foreground hover:bg-muted"><Files size={18} /></button>
                 <PlatformBadge platform={doc.platform} />
                 <StageBadge stage={doc.stage} />
-                <div className="order-last basis-full lg:order-none lg:basis-auto flex flex-wrap items-center gap-2 min-w-0 pb-1 lg:pb-0">
+                <div className="order-last basis-full xl:order-none xl:basis-auto flex flex-wrap items-center gap-2 min-w-0 pb-1 xl:pb-0">
                   {!isBlog && <StageSelect value={doc.stage} onChange={setStage} />}
                   <TagChips targetType="document" targetId={doc.id} tags={doc.tags || []} onChange={(tags) => setDoc({ ...doc, tags })} />
                 </div>
-                <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+                <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 whitespace-nowrap">
                   <SaveIndicator />
-                  {isBlog && <button className={`hidden lg:inline-flex ${btnGhost} relative ${settingsOpen ? 'ring-1 ring-admin-accent-500 text-admin-accent-700 dark:text-admin-accent-200' : ''}`} aria-pressed={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)}>文章設定{settings && !settings.featured_image && <span title="尚未設定文章主圖" className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500" />}</button>}
-                  <button className={`hidden lg:inline-flex ${btnGhost}`} onClick={() => setPreview(!preview)}>{preview?'繼續編輯':'預覽'}</button>
-                  <button className={`hidden lg:inline-flex ${btnGhost}`} disabled={syncing} onClick={() => sync('save')}>儲存草稿</button>
+                  {isBlog && <button className={`hidden xl:inline-flex shrink-0 whitespace-nowrap ${btnGhost} relative ${settingsOpen ? 'ring-1 ring-admin-accent-500 text-admin-accent-700 dark:text-admin-accent-200' : ''}`} aria-pressed={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)}>文章設定{settings && !settings.featured_image && <span title="尚未設定文章主圖" className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500" />}</button>}
+                  <button className={`hidden xl:inline-flex shrink-0 whitespace-nowrap ${btnGhost}`} onClick={() => setPreview(!preview)}>{preview?'繼續編輯':'預覽'}</button>
+                  <button className={`hidden xl:inline-flex shrink-0 whitespace-nowrap ${btnGhost}`} disabled={syncing} onClick={() => sync('save')}>儲存草稿</button>
                   <Popover open={publishOpen} onOpenChange={setPublishOpen} placement="bottom-end"
-                    trigger={<button type="button" className={`${btnPrimary} text-xs py-1.5`}>{isBlog ? '發布' : '狀態'} <ChevronDown size={12} /></button>}
+                    trigger={<button type="button" className={`${btnPrimary} shrink-0 whitespace-nowrap text-xs py-1.5`}>{isBlog ? '發布' : '狀態'} <ChevronDown size={12} /></button>}
                     content={
                       <div className="w-64 lg:w-56 py-1 text-sm [&_button]:min-h-[44px] lg:[&_button]:min-h-0">
                         {isBlog ? (
@@ -345,7 +345,7 @@ function WorkspaceContent({docId}: {docId: number | null}) {
                       </div>
                     } />
                   <AdminActionMenu
-                    className="lg:hidden"
+                    className="xl:hidden"
                     title={title || '（無標題）'}
                     items={[
                       { label: '文章設定', hidden: !isBlog, onClick: () => setSettingsOpen(true) },
@@ -358,13 +358,13 @@ function WorkspaceContent({docId}: {docId: number | null}) {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 px-2 sm:px-4 py-2 border-b text-xs">
+              <div className="flex flex-wrap items-center gap-2 px-2 sm:px-4 py-2 border-b text-xs whitespace-nowrap">
                 <label className="flex items-center gap-1">語言 <select value={doc.id} disabled={syncing} onChange={async e => {const id=Number(e.target.value);try {await saveDraft(); router.push(STUDIO_ROUTES.workspace(id));} catch(e:any){alert(e.message);}}} className="bg-card border rounded p-2 lg:p-1 max-w-[11rem]">
                   {(doc.language_versions || [doc]).map(v=><option key={v.id} value={v.id}>{options?.language_names[v.language] || v.language} · {v.stage}</option>)}
                 </select></label>
                 <select aria-label="新增語言" value={language} onChange={e=>setLanguage(e.target.value)} className="bg-card border rounded p-2 lg:p-1"><option value="">新增語言…</option>{options?.languages.filter(l=>!doc.language_versions?.some(v=>v.language===l)).map(l=><option key={l} value={l}>{options.language_names[l] || l}</option>)}</select>
-                <button className={btnGhost} disabled={!language || syncing} onClick={()=>translate('blank')}>空白翻譯</button>
-                <button className={btnGhost} disabled={!language || syncing} onClick={()=>translate('copy')}>複製為翻譯草稿</button>
+                <button className={`${btnGhost} shrink-0 whitespace-nowrap`} disabled={!language || syncing} onClick={()=>translate('blank')}>空白翻譯</button>
+                <button className={`${btnGhost} shrink-0 whitespace-nowrap`} disabled={!language || syncing} onClick={()=>translate('copy')}>複製為翻譯草稿</button>
                 {options && !options.enabled && <Link href="/admin/settings" className="underline">啟用更多語言</Link>}
               </div>
               {(doc.source_changed || !!doc.attributes.translation_review_pending) && <div className="p-3 text-sm bg-amber-50 text-amber-900">
