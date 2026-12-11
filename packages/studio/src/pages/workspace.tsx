@@ -5,21 +5,21 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminLayout } from '@ows/admin-app';
 import { Popover } from '@ows/ui/ui';
-import { AdminActionMenu } from '@ows/ui/admin';
+import { AdminActionMenu, AdminSheet } from '@ows/ui/admin';
 import {
-  AlertTriangle, ArrowLeft, Check, ChevronDown, Cloud, CloudOff, ExternalLink, Files, Loader2, PanelRight, Plus, Trash2, X,
+  ArrowLeft, Check, ChevronDown, Cloud, CloudOff, Files, History, Loader2, Plus, Trash2, X,
 } from 'lucide-react';
 import { documentApi, todayApi } from '../api';
 import { PLATFORMS, PLATFORM_META, STUDIO_ROUTES } from '../constants';
-import type { ArticleSettings, EditorOptions, Card, ContentStatus, Document, Platform, Stage } from '../types';
+import type { ArticleSettings, EditorOptions, ContentStatus, Document, Platform, Stage } from '../types';
 import { useAutosave } from '../hooks/useAutosave';
 import { ArticleSettingsPanel } from '../components/ArticleSettingsPanel';
 import { DocumentEditor } from '../components/DocumentEditor';
-import { StudioRightPanel } from '../components/StudioRightPanel';
+import { VersionHistory } from '../components/VersionHistory';
 import { PlatformIcon } from '../components/PlatformIcon';
 import { TagChips } from '../components/TagChips';
 import { WorkQueueView } from '../components/WorkQueueView';
-import { EmptyState, LanguageBadge, PlatformBadge, StageBadge, StageSelect, btnGhost, btnPrimary, formatDate, relativeTime, stripHtml } from '../components/ui';
+import { EmptyState, LanguageBadge, PlatformBadge, StageBadge, StageSelect, btnGhost, btnPrimary, formatDate, relativeTime } from '../components/ui';
 
 function WorkspaceContent({docId}: {docId: number | null}) {
   const router = useRouter();
@@ -29,12 +29,11 @@ function WorkspaceContent({docId}: {docId: number | null}) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [loading, setLoading] = useState(false);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [historyKey, setHistoryKey] = useState(0);
   const [contentStatus, setContentStatus] = useState<ContentStatus | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [insertHtml, setInsertHtml] = useState<string | null>(null);
   const [recent, setRecent] = useState<Document[]>([]);
   const loadIdRef = useRef(0);
   const [options, setOptions] = useState<EditorOptions | null>(null);
@@ -47,10 +46,6 @@ function WorkspaceContent({docId}: {docId: number | null}) {
   // 手機／平板：左側版本清單收成抽屜
   const [docsOpen, setDocsOpen] = useState(false);
   useEffect(() => { documentApi.options().then(setOptions).catch(e => setError(e.message)); }, []);
-  // < lg 時右側資訊欄預設收起（在手機上是全螢幕覆蓋層，不該一進來就蓋住編輯器）
-  useEffect(() => {
-    if (window.matchMedia?.('(max-width: 1279.98px)').matches) setRightOpen(false);
-  }, []);
 
   // 沒帶 ?doc= 時列出最近編輯的文件供挑選
   useEffect(() => {
@@ -183,19 +178,6 @@ function WorkspaceContent({docId}: {docId: number | null}) {
     catch (e: any) { alert(e.message); } finally { setSyncing(false); }
   };
 
-  const insertCard = (card: Card) => {
-    const meta = PLATFORM_META[doc!.platform];
-    if (meta.editor === 'rich') {
-      setInsertHtml(`<blockquote><p><strong>${card.title}</strong></p><p>${stripHtml(card.body, 600)}</p></blockquote>`);
-    } else {
-      setBody((b) => (b ? b.trimEnd() + '\n\n' : '') + `${card.title}\n${stripHtml(card.body, 600)}`);
-    }
-  };
-  // TipTap 以 content prop 驅動；插入卡片 = 把 HTML 接到現有內容後重設
-  useEffect(() => {
-    if (insertHtml) { setBody((b) => b + insertHtml); setInsertHtml(null); }
-  }, [insertHtml]);
-
   const addSibling = async (platform: Platform) => {
     if (!doc) return;
     await saveDraft();
@@ -316,6 +298,16 @@ function WorkspaceContent({docId}: {docId: number | null}) {
                   {isBlog && <button className={`hidden xl:inline-flex shrink-0 whitespace-nowrap ${btnGhost} relative ${settingsOpen ? 'ring-1 ring-admin-accent-500 text-admin-accent-700 dark:text-admin-accent-200' : ''}`} aria-pressed={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)}>文章設定{settings && !settings.featured_image && <span title="尚未設定文章主圖" className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500" />}</button>}
                   <button className={`hidden xl:inline-flex shrink-0 whitespace-nowrap ${btnGhost}`} onClick={() => setPreview(!preview)}>{preview?'繼續編輯':'預覽'}</button>
                   <button className={`hidden xl:inline-flex shrink-0 whitespace-nowrap ${btnGhost}`} disabled={syncing} onClick={() => sync('save')}>儲存草稿</button>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryOpen((o) => !o)}
+                    title="歷史版本"
+                    aria-label="歷史版本"
+                    aria-expanded={historyOpen}
+                    className={`inline-flex shrink-0 items-center justify-center w-9 h-9 md:w-auto md:h-auto md:p-1.5 rounded-md transition ${historyOpen ? 'text-admin-accent-600 dark:text-admin-accent-200 bg-admin-accent-50 dark:bg-admin-accent-800/30' : 'text-muted-foreground hover:text-foreground hover:bg-muted'}`}
+                  >
+                    <History size={16} />
+                  </button>
                   <Popover open={publishOpen} onOpenChange={setPublishOpen} placement="bottom-end"
                     trigger={<button type="button" className={`${btnPrimary} shrink-0 whitespace-nowrap text-xs py-1.5`}>{isBlog ? '發布' : '狀態'} <ChevronDown size={12} /></button>}
                     content={
@@ -352,10 +344,9 @@ function WorkspaceContent({docId}: {docId: number | null}) {
                       { label: '文章設定', hidden: !isBlog, onClick: () => setSettingsOpen(true) },
                       { label: preview ? '繼續編輯' : '預覽', onClick: () => setPreview(!preview) },
                       { label: '儲存草稿', disabled: syncing, onClick: () => sync('save') },
-                      { label: '引用卡片／版本紀錄', onClick: () => { setSettingsOpen(false); setRightOpen(true); } },
+                      { label: '歷史版本', onClick: () => setHistoryOpen(true) },
                     ]}
                   />
-                  <button type="button" onClick={() => setRightOpen((o) => !o)} className={`hidden lg:inline-flex p-1.5 rounded ${rightOpen ? 'text-admin-accent-600 dark:text-admin-accent-200 bg-admin-accent-50 dark:bg-admin-accent-800/30' : 'text-muted-foreground hover:text-foreground'}`} title="右側資訊欄"><PanelRight size={16} /></button>
                 </div>
               </div>
 
@@ -381,13 +372,35 @@ function WorkspaceContent({docId}: {docId: number | null}) {
           )}
         </div>
 
-        {/* 右：資訊欄 */}
-        {doc && settingsOpen && settings && options ? (
+        {/* 右：文章設定（僅部落格） */}
+        {doc && settingsOpen && settings && options && (
           <ArticleSettingsPanel value={settings} options={options} onChange={setSettings} onClose={() => setSettingsOpen(false)}
             dirty={JSON.stringify(settings) !== JSON.stringify(doc.article_settings)} />
-        ) : doc && rightOpen && (
-          <StudioRightPanel document={doc} siblings={siblings} current={{ title, body }} onRestored={applyDoc}
-            beforeAction={saveDraft} onSettings={()=>setSettingsOpen(true)} onInsertCard={insertCard} historyKey={historyKey} onClose={() => setRightOpen(false)} />
+        )}
+
+        {doc && (
+          <AdminSheet
+            open={historyOpen}
+            onClose={() => setHistoryOpen(false)}
+            title={
+              <span className="inline-flex items-center gap-1.5 text-sm">
+                <History size={15} className="text-muted-foreground" />
+                歷史版本
+              </span>
+            }
+            size="sm"
+            mobile="bottom"
+          >
+            <div className="pb-[env(safe-area-inset-bottom)] md:pb-0">
+              <VersionHistory
+                documentId={doc.id}
+                current={{ title, body }}
+                onRestored={(restored) => { applyDoc(restored); setHistoryOpen(false); }}
+                refreshKey={historyKey}
+                beforeAction={saveDraft}
+              />
+            </div>
+          </AdminSheet>
         )}
       </div>
     </AdminLayout>
