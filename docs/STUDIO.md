@@ -65,6 +65,101 @@ Studio 的標籤（`studio_tags`）與公開站的 `blog.tags` 分離：前者�
 - 仍有卡片在用的類型不能刪，只能停用；停用後不出現在選單，既有卡片保留原類型。
 - API：`GET/PUT /studio/card-kinds`（整組覆寫）。前端快取在 `src/cardKinds.ts` 的 `useCardKinds()`。
 
+## 集數矩陣（Episode Matrix）
+
+適合高頻多語多平台節目製作（例如親紫之間每週 3 集 Podcast、由繁中母稿衍生多語言 × 多平台 × 多槽位貼文）。
+一個內容專案（`StudioProject`）對應一集節目，將該集所有衍生文件組織成「列＝平台＋槽位（slot）、欄＝語言」的矩陣，
+取代原本單純的扁平清單。
+
+- **免資料庫 Migration**：不新增資料表或欄位。設定存在 core `settings` 表的 `studio_episode_matrix`（JSON）；
+  集數代碼、目標週次、目標發布時間、槽位編號、負責人覆寫與外部音檔／影片連結全部存於既有的 `studio_projects.attributes`
+  與 `studio_documents.attributes` JSONB 欄位。
+- **完全向後相容**：當 `studio_episode_matrix` 未設定或 `enabled: false` 時，所有既有 Studio API（含 `GET /projects`、
+  文件語言驗證、Bot API）與今天頁行為維持不變，不影響未啟用的站台（如 Claire、Happy_Wu）。
+- **平台擴充**：`constants.PLATFORMS` 新增 `podcast`、`youtube`（既有 7 個平台順序不變）。
+  音檔／影片檔案不存入 Studio，僅記錄外部連結與狀態。
+
+### 啟用方式
+
+1. 透過後台 Studio 設定頁載入預設範本並儲存，或直接呼叫 `PUT /api/v1/studio/episode-matrix/config`。
+2. `GET /api/v1/studio/episode-matrix/config` 會一併回傳 `preset`（親紫之間 `POLARIS_PRESET`，其中 `enabled: true`），
+   後台載入該 preset 並儲存即完成啟用；不會在任何站台自動套用。
+3. 從設定中移除語言或平台**絕不刪除既有文件**，既有文件仍保留並顯示於矩陣回應的 `extra_documents` 中。
+
+#### Polaris（親紫之間）範例設定（`studio_episode_matrix`）
+
+```json
+{
+  "enabled": true,
+  "master_language": "zh-TW",
+  "episode_code_format": "EP{year}-W{week:02d}-{seq:02d}",
+  "languages": [
+    {"code": "zh-TW", "label": "繁中", "owner": "", "active": true},
+    {"code": "zh-CN", "label": "簡中", "owner": "", "active": true},
+    {"code": "en", "label": "英文", "owner": "", "active": true},
+    {"code": "ja", "label": "日文", "owner": "", "active": true},
+    {"code": "ko", "label": "韓文", "owner": "", "active": true},
+    {"code": "es", "label": "西班牙文", "owner": "", "active": true},
+    {"code": "nb", "label": "挪威文", "owner": "", "active": true},
+    {"code": "fr", "label": "法文", "owner": "", "active": true},
+    {"code": "de", "label": "德文", "owner": "", "active": true},
+    {"code": "ru", "label": "俄文", "owner": "", "active": true},
+    {"code": "vi", "label": "越南文", "owner": "", "active": true}
+  ],
+  "platforms": [
+    {"code": "blog", "label": "部落格", "slots": 1, "lead_days": 0},
+    {"code": "podcast", "label": "Podcast", "slots": 1, "lead_days": 0},
+    {"code": "youtube", "label": "YouTube", "slots": 1, "lead_days": 0},
+    {"code": "facebook", "label": "Facebook", "slots": 3, "lead_days": 0},
+    {"code": "instagram", "label": "Instagram", "slots": 3, "lead_days": 0},
+    {"code": "threads", "label": "Threads", "slots": 3, "lead_days": 0},
+    {"code": "newsletter", "label": "電子報", "slots": 1, "lead_days": 0}
+  ],
+  "language_platforms": {
+    "zh-TW": ["blog", "podcast", "youtube", "facebook", "instagram", "threads", "newsletter"],
+    "zh-CN": ["blog", "youtube", "facebook", "instagram", "threads", "newsletter"],
+    "en": ["blog", "youtube", "facebook", "instagram", "threads", "newsletter"],
+    "ja": ["blog", "youtube", "facebook", "instagram", "threads", "newsletter"],
+    "ko": ["blog", "youtube", "facebook", "instagram", "threads", "newsletter"],
+    "es": ["blog", "youtube", "facebook", "instagram", "threads", "newsletter"],
+    "nb": ["blog", "youtube", "facebook", "instagram", "threads", "newsletter"],
+    "fr": ["blog", "youtube", "facebook", "instagram", "threads", "newsletter"],
+    "de": ["blog", "youtube", "facebook", "instagram", "threads", "newsletter"],
+    "ru": ["blog", "youtube", "facebook", "instagram", "threads", "newsletter"],
+    "vi": ["blog", "youtube", "facebook", "instagram", "threads", "newsletter"]
+  },
+  "link_types": ["podcast_host", "youtube", "drive", "audio_master", "video_master", "other"]
+}
+```
+
+### 外部連結模型（`attributes.links`）
+
+專案與文件皆可透過白名單 `PATCH /projects/<id>/meta`、`PATCH /documents/<id>/meta` 管理外部連結（上限 50 筆）：
+- 欄位：`id`（未給時由伺服器產生 uuid4 hex）、`type`（須在 `link_types` 內）、`label`（≤60 字）、
+  `url`（僅允許 `http://` / `https://` 且含主機名稱，≤500 字，拒絕 `javascript:` / `data:`）、
+  `language`（`'all'` 或已設定語言代碼）、`status`（`draft` / `ready` / `published` / `broken`）、
+  `note`（≤200 字）、`updated_at`（新增或欄位變更時由伺服器寫入 UTC ISO 時間）。
+- 既有 `PUT /documents/<id>` 維持拒絕直接覆寫 `attributes`。
+
+### 儲存格徽章（Badges）與週次異常
+
+後端於 `GET /projects/<id>/matrix` 即時計算每份文件的徽章：
+- `review_pending`：`attributes.translation_review_pending` 為真。
+- `overdue`：目標發布時間（`attributes.target_publish_at` 優先，否則 `scheduled_at`）已過且尚未發布／封存。
+- `missing_link`：已發布但缺連結 —— 社群／部落格／電子報檢查 `published_url`；`podcast` 檢查文件或專案連結是否有 `podcast_host`；`youtube` 檢查是否有 `youtube` 連結。
+- `source_changed`：母稿內容指紋與 `source_fingerprint` 不一致。
+
+`GET /episodes/week?week=YYYY-Www&owner=&language=` 彙整當週集數（依 `target_week` 或台灣時區 `target_publish_at` 歸類）與異常清單
+（`overdue`、`due_soon_unscheduled`〔72 小時內到期且未排程／發布〕、`missing_link`、`review_pending`），支援依負責人與語言篩選。
+
+### 批次套用模板與冪等性（`apply-template`）
+
+`POST /projects/<id>/matrix/apply-template`（支援 `languages`、`platforms` 子集與 `dry_run: true`）：
+- **冪等**：以 `(platform, language, slot)` 判斷是否已存在；重複呼叫第二次會建立 0 筆，不產生重複文件。
+- **work_id 分組與翻譯連結**：同一 `(platform, slot)` 的各語言共用母稿的 `work_id`；非母稿文件比照 `languages.py` 寫入 `translation_source_id`、`source_fingerprint` 與 `translation_review_pending: true`。
+- **嚴格保護官網 `contents`**：絕不批次建立多語 blog 翻譯（回報為 `skipped_blog_translation`）。僅在請求明確帶 `platforms` 包含 `"blog"` 且母稿 blog 尚不存在時，重用既有的 `create_document` 路徑建立單一母稿草稿文章；多語 blog 翻譯仍走既有 `languages.py` 流程。
+- **非 blog 語言規則**：矩陣啟用時，非 blog 平台允許使用矩陣啟用的語言（即使不在站台公開 i18n 語言中）；blog 平台永遠維持僅限站台啟用的 i18n 語言。
+
 ## 今天頁的五步流程列
 
 前端 `FLOW_STEPS`（`packages/studio/src/constants.ts`）與後端 `constants.FLOW_STEPS` 是同一份對應：

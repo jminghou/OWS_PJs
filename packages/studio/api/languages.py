@@ -11,6 +11,7 @@ from core.backend_engine.blueprints.api.utils import get_i18n_setting
 from core.backend_engine.services.rbac import require_permission
 from core.backend_engine.services.identity import identity_model
 from packages.studio.blueprint import studio_bp as bp
+from packages.studio.constants import PLATFORMS_BOUND_TO_CONTENT
 from packages.studio.models import StudioDocument, StudioProject
 from packages.studio.api._common import studio_read, studio_write, with_session, json_body, bad_request, current_user_id, paginate
 
@@ -29,6 +30,18 @@ def language_options():
     try: names=json.loads(get_i18n_setting('i18n_language_names','{}'))
     except (ValueError,TypeError): names={}
     return {'default_language':default,'languages':languages,'language_names':names,'enabled':enabled}
+
+
+def allowed_languages_for_platform(platform):
+    """Blog 永遠受限於站台啟用的 i18n 語言；非 blog 平台在集數矩陣啟用時額外允許矩陣啟用語言。"""
+    site_langs = language_options()['languages']
+    if platform in PLATFORMS_BOUND_TO_CONTENT:
+        return site_langs
+    from packages.studio.episode_matrix import active_language_codes, load_config
+    cfg = load_config()
+    if not cfg.get('enabled'):
+        return site_langs
+    return list(dict.fromkeys([*site_langs, *active_language_codes(cfg)]))
 
 
 def article_settings(doc):
@@ -76,9 +89,10 @@ def create_translation(document_id):
     from packages.studio.api.documents import _document_detail, _unique_content_slug, _snapshot, _mark_synced
     source=StudioDocument.query.get_or_404(document_id)
     # One transaction per work prevents duplicate variants even from simultaneous clicks.
-    db.session.execute(text('SELECT pg_advisory_xact_lock(hashtext(:key))'),{'key':source.work_id})
+    if db.session.get_bind().dialect.name == 'postgresql':
+        db.session.execute(text('SELECT pg_advisory_xact_lock(hashtext(:key))'),{'key':source.work_id})
     data=json_body(); language=data.get('language')
-    if language not in language_options()['languages']: return bad_request('This language is not enabled')
+    if language not in allowed_languages_for_platform(source.platform): return bad_request('This language is not enabled')
     if StudioDocument.query.filter_by(work_id=source.work_id,language=language).first():
         return bad_request('Language version already exists',409)
     mode=data.get('mode','blank')
@@ -87,6 +101,8 @@ def create_translation(document_id):
     body=(source.body or '') if mode=='copy' else ''
     settings=article_settings(source)
     attrs={'translation_review_pending':True}
+    if (source.attributes or {}).get('slot_index') is not None:
+        attrs['slot_index']=source.attributes['slot_index']
     content=None
     if source.platform=='blog':
         if not source.content: return bad_request('Source has no bound article')
