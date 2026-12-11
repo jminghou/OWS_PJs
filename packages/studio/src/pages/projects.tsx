@@ -1,25 +1,26 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminLayout } from '@ows/admin-app';
-import { ChevronDown, ChevronRight, ExternalLink, FolderOpen, Link2, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, ExternalLink, FolderOpen, Plus, Trash2 } from 'lucide-react';
 import { contentApi } from '@ows/platform-api';
-import { cardApi, documentApi, projectApi } from '../api';
+import { documentApi, projectApi } from '../api';
 import { PLATFORMS, PLATFORM_META, STUDIO_ROUTES } from '../constants';
 import { useEpisodeMatrixConfig } from '../episodeMatrix';
 import { notifyProjectsChanged } from '../projectTreeStore';
 import { EpisodeMatrix } from '../components/EpisodeMatrix';
 import { PlatformIcon } from '../components/PlatformIcon';
-import type { Card, EpisodeMatrixConfig, Platform, ProjectDetail, Stage } from '../types';
-import { CardPicker } from '../components/CardPicker';
+import type { EpisodeMatrixConfig, Platform, ProjectDetail, Stage } from '../types';
 import { NewProjectDialog } from '../components/NewProjectDialog';
 import { TagChips } from '../components/TagChips';
 import {
-  Empty, EmptyState, KindBadge, LanguageBadge, PlatformBadge, Section, StageBadge, StageSelect,
-  btnDanger, btnGhost, btnPrimary, inputCls, relativeTime, stripHtml,
+  Empty, EmptyState, LanguageBadge, PlatformBadge, Section, StageBadge, StageSelect,
+  btnDanger, btnGhost, btnPrimary, inputCls, relativeTime,
 } from '../components/ui';
+
+const DOCS_PLATFORM_STORAGE_KEY = 'ows-studio-project-docs-platform';
 
 function ProjectsPageContent() {
   const router = useRouter();
@@ -112,10 +113,54 @@ function ProjectDetailView({ project, matrixConfig, onChanged, onDeleted }: {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [addingDoc, setAddingDoc] = useState(false);
-  const [pickingCard, setPickingCard] = useState(false);
-  const [newSource, setNewSource] = useState({ title: '', url: '', note: '' });
   const [docsExpanded, setDocsExpanded] = useState(false);
+  const [platformFilter, setPlatformFilter] = useState<Platform | null>(null);
   const matrixEnabled = matrixConfig.enabled;
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(DOCS_PLATFORM_STORAGE_KEY);
+      if (saved && (PLATFORMS as readonly string[]).includes(saved)) {
+        setPlatformFilter(saved as Platform);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const platformCounts = useMemo(() => {
+    const counts = new Map<Platform, number>();
+    for (const d of project.documents) {
+      counts.set(d.platform, (counts.get(d.platform) ?? 0) + 1);
+    }
+    return counts;
+  }, [project.documents]);
+
+  const availablePlatforms = useMemo(() => {
+    const ordered = PLATFORMS.filter((p) => platformCounts.has(p));
+    for (const p of platformCounts.keys()) {
+      if (!ordered.includes(p)) ordered.push(p);
+    }
+    return ordered;
+  }, [platformCounts]);
+
+  const activePlatform: Platform | null =
+    platformFilter && platformCounts.has(platformFilter) ? platformFilter : null;
+
+  const filteredDocuments = useMemo(
+    () => (activePlatform ? project.documents.filter((d) => d.platform === activePlatform) : project.documents),
+    [project.documents, activePlatform],
+  );
+
+  const selectPlatformFilter = (next: Platform | null) => {
+    setPlatformFilter(next);
+    try {
+      if (next === null) localStorage.removeItem(DOCS_PLATFORM_STORAGE_KEY);
+      else localStorage.setItem(DOCS_PLATFORM_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -130,19 +175,6 @@ function ProjectDetailView({ project, matrixConfig, onChanged, onDeleted }: {
     if (!confirm(`刪除專案「${project.title}」？底下的各平台文件與版本會一併刪除（綁定的部落格文章不會）。`)) return;
     await projectApi.delete(project.id);
     onDeleted();
-  };
-
-  const addSource = async () => {
-    if (!newSource.title && !newSource.url && !newSource.note) return;
-    await projectApi.createSource(project.id, newSource);
-    setNewSource({ title: '', url: '', note: '' });
-    onChanged();
-  };
-
-  const addCard = async (card: Card) => {
-    await cardApi.addRef(card.id, 'project', project.id);
-    setPickingCard(false);
-    onChanged();
   };
 
   return (
@@ -196,78 +228,73 @@ function ProjectDetailView({ project, matrixConfig, onChanged, onDeleted }: {
             共 {project.documents.length} 份文件，點右上角「展開」可查看完整清單。
           </p>
         ) : project.documents.length === 0 ? <Empty text="還沒有任何版本。新增部落格、FB、IG、Threads、電子報或影片腳本。" /> : (
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            {project.documents.map((d) => (
-              <li key={d.id}>
-                <Link href={STUDIO_ROUTES.workspace(d.id)} className="block rounded-lg border border-border p-3 hover:border-admin-accent-500 hover:bg-admin-accent-50/50 dark:bg-admin-accent-800/20 transition">
-                  <div className="flex items-center gap-2">
-                    <PlatformBadge platform={d.platform} /><LanguageBadge language={d.language} />
-                    <span className="text-sm font-medium text-foreground truncate flex-1">{d.title || '（無標題）'}</span>
-                    <StageBadge stage={d.stage} />
-                  </div>
-                  <div className="text-[11px] text-muted-foreground mt-1 flex gap-2">
-                    <span>{relativeTime(d.updated_at)}</span>
-                    {d.content_id && <span className="text-blue-500">已綁定文章</span>}
-                    {d.published_url && <span className="truncate">{d.published_url}</span>}
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => selectPlatformFilter(null)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border whitespace-nowrap transition ${
+                  activePlatform === null
+                    ? 'border-admin-accent-500 bg-admin-accent-50 dark:bg-admin-accent-800/30 text-admin-accent-800 dark:text-admin-accent-100 font-medium'
+                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <span>全部</span>
+                <span className="tabular-nums opacity-70">{project.documents.length}</span>
+              </button>
+              {availablePlatforms.map((p) => {
+                const active = activePlatform === p;
+                const label = PLATFORM_META[p]?.label ?? p;
+                const count = platformCounts.get(p) ?? 0;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => selectPlatformFilter(p)}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border whitespace-nowrap transition ${
+                      active
+                        ? 'border-admin-accent-500 bg-admin-accent-50 dark:bg-admin-accent-800/30 text-admin-accent-800 dark:text-admin-accent-100 font-medium'
+                        : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <PlatformIcon platform={p} size={12} />
+                    <span>{label}</span>
+                    <span className="tabular-nums opacity-70">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {filteredDocuments.length === 0 ? (
+              <p className="text-xs text-muted-foreground py-4 text-center">無符合的版本</p>
+            ) : (
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {filteredDocuments.map((d) => (
+                  <li key={d.id}>
+                    <Link href={STUDIO_ROUTES.workspace(d.id)} className="block rounded-lg border border-border p-3 hover:border-admin-accent-500 hover:bg-admin-accent-50/50 dark:bg-admin-accent-800/20 transition">
+                      <div className="flex items-center gap-2">
+                        <PlatformBadge platform={d.platform} /><LanguageBadge language={d.language} />
+                        <span className="text-sm font-medium text-foreground truncate flex-1">{d.title || '（無標題）'}</span>
+                        <StageBadge stage={d.stage} />
+                      </div>
+                      <div className="text-[11px] text-muted-foreground mt-1 flex gap-2">
+                        <span>{relativeTime(d.updated_at)}</span>
+                        {d.content_id && <span className="text-blue-500">已綁定文章</span>}
+                        {d.published_url && <span className="truncate">{d.published_url}</span>}
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
       </Section>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Section title="參考資料">
-          {project.sources.length === 0 ? <Empty text="從收集箱「加入專案」，或在下方直接新增。" /> : (
-            <ul className="space-y-2 mb-3">
-              {project.sources.map((s) => (
-                <li key={s.id} className="group text-sm border border-border/60 rounded-lg p-2">
-                  <div className="flex items-start gap-2">
-                    {s.file_url && <img src={s.file_url} alt="" className="w-10 h-10 rounded object-cover" />}
-                    <div className="flex-1 min-w-0">
-                      {s.title && <p className="font-medium text-foreground truncate">{s.title}</p>}
-                      {s.url && <a href={s.url} target="_blank" rel="noreferrer" className="text-xs text-admin-accent-600 dark:text-admin-accent-200 hover:underline break-all inline-flex items-center gap-1"><Link2 size={10} />{s.url}</a>}
-                      {s.note && <p className="text-xs text-muted-foreground whitespace-pre-wrap mt-0.5">{s.note}</p>}
-                    </div>
-                    <button type="button" onClick={async () => { if (!confirm('移除這筆參考資料？')) return; await projectApi.deleteSource(s.id); onChanged(); }} aria-label="移除參考資料" className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive p-2.5 -m-1.5 md:p-1 md:m-0"><X size={14} className="md:w-3 md:h-3" /></button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="space-y-1.5">
-            <input value={newSource.title} onChange={(e) => setNewSource({ ...newSource, title: e.target.value })} placeholder="標題" className={`${inputCls} py-1.5`} />
-            <input value={newSource.url} onChange={(e) => setNewSource({ ...newSource, url: e.target.value })} placeholder="網址" className={`${inputCls} py-1.5`} />
-            <textarea value={newSource.note} onChange={(e) => setNewSource({ ...newSource, note: e.target.value })} placeholder="筆記" rows={2} className={`${inputCls} py-1.5 resize-none`} />
-            <button type="button" onClick={addSource} className={`${btnGhost} text-xs py-1`}><Plus size={12} /> 新增參考資料</button>
-          </div>
-        </Section>
-
-        <Section title="知識卡片" extra={<button type="button" onClick={() => setPickingCard(true)} className={`${btnGhost} text-xs py-1`}><Plus size={12} /> 引用</button>}>
-          {project.cards.length === 0 ? <Empty text="引用可重複使用的觀點、案例、研究資料、紫微概念。" /> : (
-            <ul className="space-y-1.5">
-              {project.cards.map((c) => (
-                <li key={c.id} className="group border border-border/60 rounded-lg p-2">
-                  <div className="flex items-center gap-2">
-                    <KindBadge kind={c.kind} />
-                    <Link href={STUDIO_ROUTES.card(c.id)} className="text-sm font-medium text-foreground truncate flex-1 hover:text-admin-accent-600">{c.title}</Link>
-                    <button type="button" onClick={async () => { await cardApi.removeRef(c.id, 'project', project.id); onChanged(); }} aria-label="取消引用" className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive p-2.5 -m-1.5 md:p-1 md:m-0"><X size={14} className="md:w-3 md:h-3" /></button>
-                  </div>
-                  {c.body && <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{stripHtml(c.body, 140)}</p>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-      </div>
 
       {addingDoc && (
         <NewDocumentDialog projectId={project.id} projectTitle={project.title} existing={project.documents.map((d) => d.platform)}
           onClose={() => setAddingDoc(false)}
           onCreated={(id) => { setAddingDoc(false); router.push(STUDIO_ROUTES.workspace(id)); }} />
       )}
-      {pickingCard && <CardPicker exclude={project.cards.map((c) => c.id)} onPick={addCard} onClose={() => setPickingCard(false)} />}
     </div>
   );
 }

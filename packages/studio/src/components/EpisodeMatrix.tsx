@@ -27,6 +27,7 @@ import type {
   Platform,
   ProjectMatrixResponse,
 } from '../types';
+import { LanguageFlag } from './LanguageFlag';
 import { LinksEditor } from './LinksEditor';
 import { PlatformIcon } from './PlatformIcon';
 import {
@@ -613,13 +614,14 @@ export function EpisodeMatrix({ projectId, config, onChanged }: Props) {
                   key={col.code}
                   type="button"
                   onClick={() => toggleLanguageChip(col.code)}
-                  className={`px-2 py-0.5 rounded-full text-[11px] border whitespace-nowrap transition ${
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border whitespace-nowrap transition ${
                     active
                       ? 'border-admin-accent-500 bg-admin-accent-50 dark:bg-admin-accent-800/30 text-admin-accent-800 dark:text-admin-accent-100 font-medium'
                       : 'border-border bg-card text-muted-foreground hover:text-foreground'
                   }`}
                 >
-                  {col.label}
+                  <LanguageFlag code={col.code} title={col.label} />
+                  <span>{col.label}</span>
                 </button>
               );
             })}
@@ -644,6 +646,7 @@ export function EpisodeMatrix({ projectId, config, onChanged }: Props) {
                         className="px-2.5 py-2 text-left font-medium min-w-[136px] whitespace-nowrap border-r border-border/50 last:border-r-0"
                       >
                         <div className="flex items-center gap-1">
+                          <LanguageFlag code={col.code} title={col.label} />
                           <span className="font-semibold text-foreground">{col.label}</span>
                           <span className="text-[10px] font-mono text-muted-foreground">{col.code}</span>
                           {col.is_master && (
