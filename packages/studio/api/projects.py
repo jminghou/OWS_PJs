@@ -100,14 +100,61 @@ def _project_progress_map(project_ids, cfg):
 def list_projects():
     stage = request.args.get('stage')
     flow = request.args.get('flow')
-    search = (request.args.get('search') or '').strip()
+    search = (request.args.get('search') or request.args.get('q') or '').strip()
+    compact = request.args.get('compact') in ('1', 'true', 'True', 'yes')
+    include_archived_raw = request.args.get('include_archived')
+    include_archived = bool(include_archived_raw) and str(include_archived_raw).lower() not in ('0', 'false', 'no')
     query = StudioProject.query
     if flow in FLOW_STEPS:
         query = apply_flow_filter(query, flow)
     elif stage and stage != 'all':
         query = query.filter_by(stage=stage)
-    elif not request.args.get('include_archived'):
+    elif not include_archived:
         query = query.filter(StudioProject.stage != 'archived')
+
+    from packages.studio.episode_matrix import load_config
+    matrix_cfg = load_config()
+
+    if compact:
+        rows = (
+            query.with_entities(
+                StudioProject.id,
+                StudioProject.title,
+                StudioProject.stage,
+                StudioProject.updated_at,
+                StudioProject.attributes,
+            )
+            .order_by(StudioProject.updated_at.desc())
+            .all()
+        )
+        if search:
+            needle = search.lower()
+            rows = [
+                r for r in rows
+                if needle in (r.title or '').lower()
+                or needle in str((r.attributes or {}).get('episode_code') or '').lower()
+            ]
+        project_ids = [r.id for r in rows]
+        progress_map = _project_progress_map(project_ids, matrix_cfg) if matrix_cfg.get('enabled') else None
+        compact_items = []
+        for r in rows:
+            attrs = r.attributes or {}
+            item = {
+                'id': r.id,
+                'title': r.title,
+                'stage': r.stage,
+                'updated_at': r.updated_at.isoformat() if r.updated_at else None,
+                'episode_code': attrs.get('episode_code'),
+                'target_week': attrs.get('target_week'),
+                'target_publish_at': attrs.get('target_publish_at'),
+                'folder_id': attrs.get('folder_id'),
+                'folder_order': attrs.get('folder_order'),
+            }
+            if progress_map is not None:
+                item['progress'] = progress_map.get(r.id)
+            compact_items.append(item)
+        return jsonify({'projects': compact_items})
+
     if search:
         query = query.filter(StudioProject.title.ilike(f'%{search}%'))
     query = query.order_by(StudioProject.updated_at.desc())
@@ -115,8 +162,6 @@ def list_projects():
     data = attach_tags('project', [p.to_dict() for p in items])
     project_ids = [p.id for p in items]
     counts = _document_counts(project_ids)
-    from packages.studio.episode_matrix import load_config
-    matrix_cfg = load_config()
     progress_map = _project_progress_map(project_ids, matrix_cfg) if matrix_cfg.get('enabled') else None
     for item in data:
         item['document_counts'] = counts.get(item['id'], {})

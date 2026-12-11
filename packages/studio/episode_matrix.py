@@ -38,7 +38,9 @@ LINK_STATUSES: Tuple[str, ...] = ('draft', 'ready', 'published', 'broken')
 MAX_SLOTS = 5
 MAX_LINKS = 50
 
-PROJECT_META_KEYS: Tuple[str, ...] = ('episode_code', 'target_week', 'target_publish_at', 'links')
+PROJECT_META_KEYS: Tuple[str, ...] = (
+    'episode_code', 'target_week', 'target_publish_at', 'links', 'folder_id', 'folder_order',
+)
 DOCUMENT_META_KEYS: Tuple[str, ...] = ('slot_index', 'format', 'owner', 'target_publish_at', 'links')
 
 _LANG_CODE_RE = re.compile(r'^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$')
@@ -613,12 +615,14 @@ def validate_project_meta(
     cfg: Dict[str, Any],
     parse_dt_fn: Callable[[Any], Optional[datetime]] = parse_tw_datetime,
     now_iso: Optional[str] = None,
+    valid_folder_ids: Optional[Iterable[str]] = None,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     """驗證並合併專案 meta 白名單欄位，回傳 (new_attributes, error_message)。"""
     err = _check_whitelist(meta, PROJECT_META_KEYS)
     if err:
         return None, err
 
+    folder_set = set(valid_folder_ids) if valid_folder_ids is not None else set()
     attrs = dict(existing_attrs or {})
     for key, value in meta.items():
         if value is None:
@@ -650,6 +654,14 @@ def validate_project_meta(
             if l_err:
                 return None, l_err
             attrs['links'] = links
+        elif key == 'folder_id':
+            if not isinstance(value, str) or not value.strip() or value.strip() not in folder_set:
+                return None, '指定的資料夾不存在'
+            attrs['folder_id'] = value.strip()
+        elif key == 'folder_order':
+            if type(value) is not int or not (0 <= value <= 100000):
+                return None, 'folder_order 必須為 0 到 100000 的整數'
+            attrs['folder_order'] = value
 
     return attrs, None
 

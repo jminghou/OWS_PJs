@@ -36,6 +36,7 @@ from packages.studio.episode_matrix import (
     validate_project_meta,
 )
 from packages.studio.models import StudioDocument, StudioProject
+from packages.studio.project_folders import folder_ids_set
 
 
 def _config_payload(cfg: dict) -> dict:
@@ -231,8 +232,10 @@ def patch_project_meta(project_id):
     if 'meta' not in data:
         return bad_request('meta 欄位為必填')
     cfg = load_config()
+    meta = data.get('meta')
+    valid_folders = folder_ids_set() if isinstance(meta, dict) and 'folder_id' in meta else None
     new_attrs, err = validate_project_meta(
-        data.get('meta'), project.attributes, cfg, parse_dt_fn=parse_dt,
+        meta, project.attributes, cfg, parse_dt_fn=parse_dt, valid_folder_ids=valid_folders,
     )
     if err:
         return bad_request(err)

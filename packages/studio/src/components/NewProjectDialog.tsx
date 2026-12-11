@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { projectApi } from '../api';
 import { STUDIO_ROUTES } from '../constants';
+import { notifyProjectsChanged } from '../projectTreeStore';
 import { btnGhost, btnPrimary, inputCls } from './ui';
 
 interface Props {
@@ -23,6 +24,7 @@ export function NewProjectDialog({ onClose, onCreated }: Props) {
     setBusy(true);
     try {
       const res = await projectApi.create({ title: title.trim(), thesis: thesis.trim() || undefined });
+      notifyProjectsChanged();
       onClose();
       if (onCreated) onCreated(res.id);
       else router.push(STUDIO_ROUTES.project(res.id));

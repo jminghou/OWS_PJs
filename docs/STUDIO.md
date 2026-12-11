@@ -167,6 +167,29 @@ Studio 的標籤（`studio_tags`）與公開站的 `blog.tags` 分離：前者�
 - **嚴格保護官網 `contents`**：絕不批次建立多語 blog 翻譯（回報為 `skipped_blog_translation`）。僅在請求明確帶 `platforms` 包含 `"blog"` 且母稿 blog 尚不存在時，重用既有的 `create_document` 路徑建立單一母稿草稿文章；多語 blog 翻譯仍走既有 `languages.py` 流程。
 - **非 blog 語言規則**：矩陣啟用時，非 blog 平台允許使用矩陣啟用的語言（即使不在站台公開 i18n 語言中）；blog 平台永遠維持僅限站台啟用的 i18n 語言。
 
+## 專案資料夾與側欄專案樹
+
+將內容專案清單從「內容專案頁中間欄」移到後台左側導覽欄的「內容專案」項目下方（`ProjectTreeNav`），支援多層巢狀資料夾與拖曳整理，讓專案詳情與集數矩陣享有全寬畫面。
+
+- **免資料庫 Migration**：資料夾樹以 JSON 存在 core `settings` 表的 `studio_project_folders`（`packages/studio/project_folders.py`），格式為 `{version: int, folders: [{id, name, parent_id, order}]}`。專案歸屬存於既有 `studio_projects.attributes` 的 `folder_id`（`null` 表示根目錄／未分類）與 `folder_order`（`0..100000`）。
+- **規則與安全**：
+  - 資料夾 `id` 由伺服器產生（`uuid4().hex`）；名稱去除前後空白後限 `1..60` 字元。
+  - 巢狀深度上限 **8 層**（根層資料夾深度為 1）；禁止將資料夾移至自己或子孫資料夾底下（循環拒絕）。
+  - 刪除資料夾時，其直接子資料夾與底下的專案皆會自動移至該資料夾的上一層（刪除根資料夾則移至根目錄／未分類）。
+  - **樂觀並發控制**：所有變更 API 可帶 `base_version`；若與目前 `version` 不符，回傳 `409`（`資料夾已被其他人修改，請重新整理`）。每次成功變更皆會遞增 `version`。
+  - 所有請求主體拒絕未知欄位（`422`）。
+- **API 端點**（`packages/studio/api/folders.py` 與 `projects.py`）：
+  - `GET /api/v1/studio/project-folders`（`studio.read`）：取得 `{version, folders}`。
+  - `POST /api/v1/studio/project-folders`（`studio.write`）：建立資料夾 `{name, parent_id?, base_version?}`。
+  - `PATCH /api/v1/studio/project-folders/<fid>`（`studio.write`）：重新命名／移動／調整排序 `{name?, parent_id?, order?, base_version?}`。
+  - `DELETE /api/v1/studio/project-folders/<fid>`（`studio.write`）：刪除資料夾 `{base_version?}` 並上移子項目。
+  - `POST /api/v1/studio/project-folders/move-projects`（`studio.write`）：批次移動專案 `{project_ids, folder_id, base_version?}`。
+  - `PATCH /api/v1/studio/projects/<id>/meta`（`studio.write`）：白名單擴充支援 `folder_id`（須為 `null` 或既有資料夾 ID）與 `folder_order`（`0..100000`），即使集數矩陣停用亦可寫入。
+  - `GET /api/v1/studio/projects?compact=1`（`studio.read`）：輕量模式，一次回傳全部非封存（或 `include_archived=1`）專案之 `{id, title, stage, updated_at, episode_code, target_week, target_publish_at, folder_id, folder_order, progress?}`（無 N+1 查詢）；既有預設分頁回應維持不變。
+- **前端介面**：
+  - `@ows/admin-app` 的 `AdminNavItem.panel` 提供通用子面板擴充點，並讓 labeled 側欄右側邊緣可拖曳調整寬度（`200px–480px`，雙擊重設，持久化於 `ows-admin-sidebar-width`）。
+  - `@ows/studio` 的 `ProjectTreeNav` 掛載於 `studioNavGroups` 的「內容專案」下，支援搜尋（標題／集數代碼）、流程／階段篩選、全部／本週／下週篩選、含封存切換、集數矩陣設定捷徑、建立專案／資料夾、獨立捲動與底部拖曳調整高度（`ows-studio-tree-height`）、資料夾展開狀態記憶（`ows-studio-tree-expanded`）、右鍵／選單操作與原生 HTML5 拖曳整理。未建立任何資料夾時自動以扁平清單顯示，向後相容。
+
 ## 今天頁的五步流程列
 
 前端 `FLOW_STEPS`（`packages/studio/src/constants.ts`）與後端 `constants.FLOW_STEPS` 是同一份對應：

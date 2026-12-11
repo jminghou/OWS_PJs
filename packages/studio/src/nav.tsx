@@ -1,5 +1,6 @@
 import type { AdminNavGroup, AdminNavItem } from '@ows/admin-app';
 import { InboxBadge } from './components/InboxBadge';
+import { ProjectTreeNav } from './components/ProjectTreeNav';
 
 const icon = (d: string) => (
   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -36,12 +37,17 @@ const tags: AdminNavItem = {
   icon: icon('M7 7h.01M7 3h5a2 2 0 011.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z'),
 };
 
+const projectsWithTree: AdminNavItem = {
+  ...projects,
+  panel: <ProjectTreeNav />,
+};
+
 /**
  * labeled 外殼用：兩個群組（寫作管理／靈感管理），都可收合，預設展開。
  *   configureAdminApp({ shell: 'labeled', navGroups: [...studioNavGroups, { label: '平台後台', items: [...PLATFORM_NAV, ...] }] })
  */
 export const studioNavGroups: AdminNavGroup[] = [
-  { label: '寫作管理', collapsible: true, items: [today, projects, workspace, publishing] },
+  { label: '寫作管理', collapsible: true, items: [today, projectsWithTree, workspace, publishing] },
   { label: '靈感管理', collapsible: true, items: [cards, inbox, tags] },
 ];
 
