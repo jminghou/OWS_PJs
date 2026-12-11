@@ -30,6 +30,7 @@ function GenericNavIcon() {
   );
 }
 const COLLAPSED_KEY = 'ows-admin-nav-collapsed';
+const PANEL_COLLAPSED_KEY = 'ows-admin-nav-panel-collapsed';
 const SIDEBAR_WIDTH_KEY = 'ows-admin-sidebar-width';
 const DEFAULT_SIDEBAR_WIDTH = 240;
 const MIN_SIDEBAR_WIDTH = 200;
@@ -62,6 +63,7 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
 
   const [theme, setTheme] = useState<Theme>('light');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [panelCollapsed, setPanelCollapsed] = useState<Record<string, boolean>>({});
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [desktopSidebarHidden, setDesktopSidebarHidden] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState<number>(DEFAULT_SIDEBAR_WIDTH);
@@ -73,6 +75,7 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
   useEffect(() => {
     setTheme(readJson<Theme>(THEME_KEY, 'light'));
     setCollapsed(readJson<Record<string, boolean>>(COLLAPSED_KEY, {}));
+    setPanelCollapsed(readJson<Record<string, boolean>>(PANEL_COLLAPSED_KEY, {}));
     const savedWidth = readJson<number>(SIDEBAR_WIDTH_KEY, DEFAULT_SIDEBAR_WIDTH);
     if (typeof savedWidth === 'number' && Number.isFinite(savedWidth)) {
       setSidebarWidth(clampSidebarWidth(savedWidth));
@@ -151,6 +154,14 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
     try { window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next)); } catch { /* ignore */ }
   };
 
+  const togglePanel = (href: string) => {
+    setPanelCollapsed((prev) => {
+      const next = { ...prev, [href]: !prev[href] };
+      try { window.localStorage.setItem(PANEL_COLLAPSED_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
   const handleLogout = () => {
     logout();
     router.push('/admin/login');
@@ -189,25 +200,68 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
               <ul className={`space-y-0.5 ${nested ? 'ml-[19px] mb-2 pl-2 border-l border-border' : 'mb-2'}`}>
                 {g.items.map((item) => {
                   const active = isNavActive(pathname, item.href);
+                  const hasPanel = Boolean(item.panel);
+                  const panelClosed = hasPanel && !!panelCollapsed[item.href];
+                  const rowToneCls = active
+                    ? 'bg-admin-accent-100 text-admin-accent-800 font-medium dark:bg-admin-accent-800/40 dark:text-admin-accent-100'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground';
                   return (
                     <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        onClick={() => setDrawerOpen(false)}
-                        className={`flex items-center gap-2.5 px-2.5 py-2 lg:py-1.5 rounded-lg text-[14px] lg:text-[13px] transition-colors ${
-                          active
-                            ? 'bg-admin-accent-100 text-admin-accent-800 font-medium dark:bg-admin-accent-800/40 dark:text-admin-accent-100'
-                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                        }`}
-                      >
-                        <span className={`flex-shrink-0 [&>svg]:w-4 [&>svg]:h-4 ${active ? '' : 'text-muted-foreground/80'}`}>
-                          {item.icon ?? <GenericNavIcon />}
-                        </span>
-                        <span className="truncate flex-1">{item.label}</span>
-                        {item.badge && <span className="flex-shrink-0 text-xs text-muted-foreground">{item.badge}</span>}
-                      </Link>
-                      {item.panel && (
-                        <div className="mt-0.5 mb-1.5 ml-[19px] pl-2 border-l border-border">
+                      {hasPanel ? (
+                        <div className={`flex items-center rounded-lg text-[14px] lg:text-[13px] transition-colors ${rowToneCls}`}>
+                          <Link
+                            href={item.href}
+                            onClick={() => setDrawerOpen(false)}
+                            className="flex items-center gap-2.5 flex-1 min-w-0 pl-2.5 pr-1 py-2 lg:py-1.5"
+                          >
+                            <span className={`flex-shrink-0 [&>svg]:w-4 [&>svg]:h-4 ${active ? '' : 'text-muted-foreground/80'}`}>
+                              {item.icon ?? <GenericNavIcon />}
+                            </span>
+                            <span className="truncate flex-1 min-w-0">{item.label}</span>
+                            {item.badge && <span className="flex-shrink-0 text-xs text-muted-foreground">{item.badge}</span>}
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              togglePanel(item.href);
+                            }}
+                            aria-expanded={!panelClosed}
+                            aria-label={panelClosed ? '展開子面板' : '收合子面板'}
+                            title={panelClosed ? '展開' : '收合'}
+                            className={`flex-shrink-0 inline-flex items-center justify-center w-6 h-6 mr-1 rounded-md transition-colors ${
+                              active
+                                ? 'text-admin-accent-700 hover:bg-admin-accent-200/70 dark:text-admin-accent-200 dark:hover:bg-admin-accent-700/50'
+                                : 'text-muted-foreground hover:bg-background/60 hover:text-foreground'
+                            }`}
+                          >
+                            <svg
+                              className={`w-3.5 h-3.5 transition-transform ${panelClosed ? '' : 'rotate-90'}`}
+                              fill="none"
+                              stroke="currentColor"
+                              viewBox="0 0 24 24"
+                              aria-hidden="true"
+                            >
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+                            </svg>
+                          </button>
+                        </div>
+                      ) : (
+                        <Link
+                          href={item.href}
+                          onClick={() => setDrawerOpen(false)}
+                          className={`flex items-center gap-2.5 px-2.5 py-2 lg:py-1.5 rounded-lg text-[14px] lg:text-[13px] transition-colors ${rowToneCls}`}
+                        >
+                          <span className={`flex-shrink-0 [&>svg]:w-4 [&>svg]:h-4 ${active ? '' : 'text-muted-foreground/80'}`}>
+                            {item.icon ?? <GenericNavIcon />}
+                          </span>
+                          <span className="truncate flex-1">{item.label}</span>
+                          {item.badge && <span className="flex-shrink-0 text-xs text-muted-foreground">{item.badge}</span>}
+                        </Link>
+                      )}
+                      {item.panel && !panelClosed && (
+                        <div className="mt-0.5 mb-1.5">
                           {item.panel}
                         </div>
                       )}

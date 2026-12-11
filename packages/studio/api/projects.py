@@ -121,6 +121,7 @@ def list_projects():
                 StudioProject.id,
                 StudioProject.title,
                 StudioProject.stage,
+                StudioProject.created_at,
                 StudioProject.updated_at,
                 StudioProject.attributes,
             )
@@ -143,6 +144,7 @@ def list_projects():
                 'id': r.id,
                 'title': r.title,
                 'stage': r.stage,
+                'created_at': r.created_at.isoformat() if r.created_at else None,
                 'updated_at': r.updated_at.isoformat() if r.updated_at else None,
                 'episode_code': attrs.get('episode_code'),
                 'target_week': attrs.get('target_week'),

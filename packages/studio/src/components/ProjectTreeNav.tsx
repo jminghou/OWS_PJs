@@ -23,15 +23,16 @@ import {
   X,
 } from 'lucide-react';
 import { episodeMatrixApi, projectFolderApi } from '../api';
-import { FLOW_STEPS, STAGE_META, STUDIO_ROUTES } from '../constants';
-import type { FlowStep } from '../constants';
-import { currentIsoWeekTw, isoWeekFromStoredUtc, shiftIsoWeek } from '../episodeMatrix';
+import { STAGE_META, STUDIO_ROUTES } from '../constants';
+import { currentIsoWeekTw, isoWeekFromStoredUtc, shiftIsoWeek, taipeiDateFromStoredUtc } from '../episodeMatrix';
 import {
   notifyProjectsChanged,
   setFolderTreeSnapshot,
   useProjectTreeStore,
 } from '../projectTreeStore';
 import type { CompactProject, ProjectFolder, Stage } from '../types';
+import { MonthRangeCalendar } from './MonthRangeCalendar';
+import type { DateRange } from './MonthRangeCalendar';
 import { NewProjectDialog } from './NewProjectDialog';
 import { btnGhost, btnPrimary, dialogCls, inputCls } from './ui';
 
@@ -146,33 +147,14 @@ function ProjectTreeNavInner() {
 
   const onProjectsPage = pathname === STUDIO_ROUTES.projects;
   const selectedId = onProjectsPage && searchParams.get('id') ? Number(searchParams.get('id')) : null;
-  const urlFlow = onProjectsPage ? (searchParams.get('flow') as FlowStep | null) : null;
-  const urlStage = onProjectsPage ? (searchParams.get('stage') as Stage | null) : null;
 
   // 篩選條件
   const [search, setSearch] = useState('');
-  const [stageFilter, setStageFilter] = useState<Stage | 'all'>('all');
-  const [flowFilter, setFlowFilter] = useState<FlowStep | null>(null);
   const [weekFilter, setWeekFilter] = useState<'all' | 'this' | 'next'>('all');
+  const [dateRange, setDateRange] = useState<DateRange>({ start: null, end: null });
   const [includeArchived, setIncludeArchived] = useState(false);
 
-  // URL 參數同步（例如從今天頁五步流程列跳過來）
-  useEffect(() => {
-    if (!onProjectsPage) return;
-    if (urlFlow && FLOW_STEPS.some((s) => s.key === urlFlow)) {
-      setFlowFilter(urlFlow);
-      setStageFilter('all');
-    } else if (urlStage && urlStage in STAGE_META) {
-      setFlowFilter(null);
-      setStageFilter(urlStage);
-    }
-  }, [onProjectsPage, urlFlow, urlStage]);
-
-  const effectiveIncludeArchived = includeArchived || stageFilter === 'archived';
-  const { folders, version, projects, loading, error, reload } = useProjectTreeStore(
-    effectiveIncludeArchived,
-    flowFilter,
-  );
+  const { folders, version, projects, loading, error, reload } = useProjectTreeStore(includeArchived);
 
   // 展開狀態與面板高度（localStorage 持久化）
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -341,28 +323,44 @@ function ProjectTreeNavInner() {
     }
   }, [activeFolderId, folderById]);
 
-  // 過濾專案（搜尋、階段、本週/下週、含封存）
-  const hasActiveFilter = Boolean(search.trim() || stageFilter !== 'all' || flowFilter !== null || weekFilter !== 'all');
+  // 過濾專案（搜尋、日期範圍、本週/下週、含封存）
+  const hasDateRange = Boolean(dateRange.start);
+  const hasActiveFilter = Boolean(search.trim() || weekFilter !== 'all' || hasDateRange);
+
+  const handleDateRangeChange = (next: DateRange) => {
+    setDateRange(next);
+    if (next.start) {
+      setWeekFilter('all');
+    }
+  };
+
+  const handleWeekFilterChange = (next: 'all' | 'this' | 'next') => {
+    setWeekFilter(next);
+    if (next !== 'all') {
+      setDateRange({ start: null, end: null });
+    }
+  };
 
   const filteredProjects = useMemo(() => {
     const needle = search.trim().toLowerCase();
     const thisWeek = weekFilter === 'all' ? '' : currentIsoWeekTw();
     const targetWeek = weekFilter === 'this' ? thisWeek : weekFilter === 'next' ? shiftIsoWeek(thisWeek, 1) : '';
+    const rangeStart = dateRange.start;
+    const rangeEnd = dateRange.end ?? dateRange.start;
 
     return projects.filter((p) => {
-      if (!flowFilter) {
-        if (stageFilter !== 'all') {
-          if (p.stage !== stageFilter) return false;
-        } else if (!includeArchived && p.stage === 'archived') {
-          return false;
-        }
+      if (!includeArchived && p.stage === 'archived') {
+        return false;
       }
       if (needle) {
         const titleHit = p.title.toLowerCase().includes(needle);
         const codeHit = (p.episode_code || '').toLowerCase().includes(needle);
         if (!titleHit && !codeHit) return false;
       }
-      if (targetWeek) {
+      if (rangeStart && rangeEnd) {
+        const dateStr = taipeiDateFromStoredUtc(p.target_publish_at) ?? taipeiDateFromStoredUtc(p.created_at);
+        if (!dateStr || dateStr < rangeStart || dateStr > rangeEnd) return false;
+      } else if (targetWeek) {
         const tw = (p.target_week || '').trim();
         if (tw) {
           if (tw !== targetWeek) return false;
@@ -372,7 +370,7 @@ function ProjectTreeNavInner() {
       }
       return true;
     });
-  }, [projects, flowFilter, stageFilter, includeArchived, search, weekFilter]);
+  }, [projects, includeArchived, search, weekFilter, dateRange]);
 
   // 依資料夾分組專案 + 計算各資料夾子樹專案總數
   const { projectsByFolder, subtreeProjectCount } = useMemo(() => {
@@ -626,10 +624,10 @@ function ProjectTreeNavInner() {
     }
     setMenu(null);
     const rect = e.currentTarget.getBoundingClientRect();
-    const popW = 220;
-    const popH = 260;
+    const popW = 232;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+    const popH = Math.min(400, vh - 16);
     setFilterPos({
       left: Math.max(8, Math.min(rect.left, vw - popW - 8)),
       top: Math.max(8, Math.min(rect.bottom + 4, vh - popH - 8)),
@@ -639,10 +637,10 @@ function ProjectTreeNavInner() {
 
   const renderNewFolderInline = (parentId: string | null, depth: number) => (
     <div
-      style={{ paddingLeft: `${depth * 12 + 4}px` }}
+      style={{ paddingLeft: `${depth * 10 + 2}px` }}
       className="flex items-center gap-1 pr-0.5 py-0.5"
     >
-      <FolderPlus size={13} className="text-muted-foreground flex-shrink-0" />
+      <FolderPlus size={12} className="text-muted-foreground flex-shrink-0" />
       <input
         autoFocus
         value={newFolderName}
@@ -703,8 +701,8 @@ function ProjectTreeNavInner() {
           e.preventDefault();
           openMenuAt(e.clientX, e.clientY, { kind: 'project', project });
         }}
-        style={{ paddingLeft: `${depth * 12 + 6}px` }}
-        className={`relative group flex items-center h-[26px] rounded-lg text-[13px] transition-colors ${
+        style={{ paddingLeft: `${depth * 10 + 4}px` }}
+        className={`relative group flex items-center h-[26px] rounded-md text-[13px] transition-colors ${
           isDragging ? 'opacity-40' : ''
         } ${
           isSelected
@@ -719,7 +717,7 @@ function ProjectTreeNavInner() {
           onClick={() => {
             setActiveFolderId(project.folder_id && folderById.has(project.folder_id) ? project.folder_id : null);
           }}
-          className="flex items-center gap-1.5 flex-1 min-w-0 h-full pr-1.5"
+          className="flex items-center gap-1 flex-1 min-w-0 h-full pr-1"
         >
           <span
             className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${STAGE_DOT_CLS[project.stage] ?? 'bg-gray-400'}`}
@@ -791,8 +789,8 @@ function ProjectTreeNavInner() {
             e.preventDefault();
             openMenuAt(e.clientX, e.clientY, { kind: 'folder', folder, depth });
           }}
-          style={{ paddingLeft: `${(depth - 1) * 12 + 2}px` }}
-          className={`relative group flex items-center gap-1 pr-1.5 h-[26px] rounded-lg text-[13px] select-none transition-colors cursor-pointer ${
+          style={{ paddingLeft: `${(depth - 1) * 10 + 2}px` }}
+          className={`relative group flex items-center gap-0.5 pr-1 h-[26px] rounded-md text-[13px] select-none transition-colors cursor-pointer ${
             isDragging ? 'opacity-40' : ''
           } ${
             isDropTarget
@@ -813,15 +811,15 @@ function ProjectTreeNavInner() {
               e.stopPropagation();
               toggleFolder(folder.id);
             }}
-            className="p-0.5 text-muted-foreground hover:text-foreground flex-shrink-0"
+            className="inline-flex items-center justify-center w-3.5 h-4 text-muted-foreground hover:text-foreground flex-shrink-0"
             aria-label={isOpen ? '收合資料夾' : '展開資料夾'}
           >
-            {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            {isOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
           </button>
           {isOpen ? (
-            <FolderOpen size={13} className="text-muted-foreground flex-shrink-0" />
+            <FolderOpen size={12} className="text-muted-foreground flex-shrink-0 mr-0.5" />
           ) : (
-            <Folder size={13} className="text-muted-foreground flex-shrink-0" />
+            <Folder size={12} className="text-muted-foreground flex-shrink-0 mr-0.5" />
           )}
 
           {isRenaming ? (
@@ -881,7 +879,7 @@ function ProjectTreeNavInner() {
   const activeFolder = activeFolderId ? folderById.get(activeFolderId) ?? null : null;
   const searchExpanded = searchOpen || search.length > 0;
   const hasNonDefaultFilter =
-    weekFilter !== 'all' || includeArchived || stageFilter !== 'all' || flowFilter !== null;
+    weekFilter !== 'all' || includeArchived || hasDateRange;
   const iconBtnCls =
     'relative inline-flex items-center justify-center w-6 h-6 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors flex-shrink-0';
 
@@ -1043,7 +1041,7 @@ function ProjectTreeNavInner() {
                 <button
                   type="button"
                   onClick={() => setActiveFolderId(null)}
-                  className="w-full flex items-center px-1.5 py-0.5 text-[11px] text-muted-foreground/80 hover:text-foreground"
+                  className="w-full flex items-center px-1 py-0.5 text-[11px] text-muted-foreground/80 hover:text-foreground"
                 >
                   <span>未分類</span>
                 </button>
@@ -1105,9 +1103,13 @@ function ProjectTreeNavInner() {
           <div
             role="dialog"
             aria-label="專案篩選"
-            style={{ left: filterPos.left, top: filterPos.top }}
-            className="fixed z-[71] w-[220px] rounded-lg border border-border bg-popover text-popover-foreground shadow-lg p-2.5 space-y-2.5 text-xs"
+            style={{ left: filterPos.left, top: filterPos.top, maxHeight: 'calc(100vh - 16px)' }}
+            className="fixed z-[71] w-[232px] overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg p-2.5 space-y-2.5 text-xs"
           >
+            <div className="pb-2 border-b border-border/60">
+              <MonthRangeCalendar value={dateRange} onChange={handleDateRangeChange} />
+            </div>
+
             <div className="space-y-1">
               <div className="text-[11px] font-medium text-muted-foreground">範圍</div>
               <div className="grid grid-cols-3 gap-1">
@@ -1119,7 +1121,7 @@ function ProjectTreeNavInner() {
                   <button
                     key={tab.key}
                     type="button"
-                    onClick={() => setWeekFilter(tab.key)}
+                    onClick={() => handleWeekFilterChange(tab.key)}
                     className={`px-2 py-1 rounded-md text-xs transition-colors ${
                       weekFilter === tab.key
                         ? 'bg-admin-accent-100 text-admin-accent-800 font-medium dark:bg-admin-accent-800/40 dark:text-admin-accent-100'
@@ -1155,39 +1157,6 @@ function ProjectTreeNavInner() {
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor="ows-tree-stage-filter" className="block text-[11px] font-medium text-muted-foreground">
-                階段
-              </label>
-              <select
-                id="ows-tree-stage-filter"
-                value={flowFilter ? `flow:${flowFilter}` : stageFilter}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v.startsWith('flow:')) {
-                    setFlowFilter(v.slice(5) as FlowStep);
-                    setStageFilter('all');
-                  } else {
-                    setFlowFilter(null);
-                    setStageFilter(v as Stage | 'all');
-                  }
-                }}
-                className="w-full text-xs border border-border rounded-md px-2 py-1 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-admin-accent-500"
-              >
-                <option value="all">全部階段</option>
-                <optgroup label="流程">
-                  {FLOW_STEPS.map((s) => (
-                    <option key={s.key} value={`flow:${s.key}`}>{s.label}</option>
-                  ))}
-                </optgroup>
-                <optgroup label="階段">
-                  {(Object.keys(STAGE_META) as Stage[]).map((s) => (
-                    <option key={s} value={s}>{STAGE_META[s].label}</option>
-                  ))}
-                </optgroup>
-              </select>
-            </div>
-
             {(hasFolders || hasNonDefaultFilter) && (
               <div className="pt-2 border-t border-border/60 flex items-center justify-between text-[11px] text-muted-foreground">
                 {hasFolders ? (
@@ -1216,9 +1185,8 @@ function ProjectTreeNavInner() {
                     type="button"
                     onClick={() => {
                       setWeekFilter('all');
+                      setDateRange({ start: null, end: null });
                       setIncludeArchived(false);
-                      setStageFilter('all');
-                      setFlowFilter(null);
                     }}
                     className="hover:text-foreground transition-colors"
                   >

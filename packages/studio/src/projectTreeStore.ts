@@ -7,7 +7,6 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { projectApi, projectFolderApi } from './api';
-import type { FlowStep } from './constants';
 import type { CompactProject, ProjectFolder, ProjectFolderTree } from './types';
 
 export const PROJECTS_CHANGED_EVENT = 'ows-studio-projects-changed';
@@ -55,16 +54,15 @@ export function notifyProjectsChanged(): void {
   emit();
 }
 
-function makeQueryKey(includeArchived: boolean, flow: FlowStep | null): string {
-  return `${includeArchived ? '1' : '0'}:${flow ?? ''}`;
+function makeQueryKey(includeArchived: boolean): string {
+  return includeArchived ? '1' : '0';
 }
 
 export function fetchProjectTree(
   includeArchived: boolean,
-  flow: FlowStep | null,
   force = false,
 ): Promise<void> {
-  const key = makeQueryKey(includeArchived, flow);
+  const key = makeQueryKey(includeArchived);
   if (!force && state.loadedKey === key && !state.error) {
     return Promise.resolve();
   }
@@ -81,8 +79,7 @@ export function fetchProjectTree(
   const p = Promise.all([
     projectFolderApi.getTree(),
     projectApi.listCompact({
-      flow: flow || undefined,
-      include_archived: !flow && includeArchived ? 1 : undefined,
+      include_archived: includeArchived ? 1 : undefined,
     }),
   ])
     .then(([treeRes, projRes]) => {
@@ -109,31 +106,31 @@ export function fetchProjectTree(
   return p;
 }
 
-export function useProjectTreeStore(includeArchived: boolean, flow: FlowStep | null) {
+export function useProjectTreeStore(includeArchived: boolean) {
   const [, tick] = useState(0);
 
   const reload = useCallback((force = true) => {
-    return fetchProjectTree(includeArchived, flow, force);
-  }, [includeArchived, flow]);
+    return fetchProjectTree(includeArchived, force);
+  }, [includeArchived]);
 
   useEffect(() => {
     const onStoreChange = () => tick((n) => n + 1);
     listeners.add(onStoreChange);
-    fetchProjectTree(includeArchived, flow, false);
+    fetchProjectTree(includeArchived, false);
 
     const onExternalChange = (ev: Event) => {
       const detail = (ev as CustomEvent<{ eventId?: number }>).detail;
       const eid = detail?.eventId;
       if (eid && eid <= lastHandledEventId) return;
       if (eid) lastHandledEventId = eid;
-      fetchProjectTree(includeArchived, flow, true);
+      fetchProjectTree(includeArchived, true);
     };
     window.addEventListener(PROJECTS_CHANGED_EVENT, onExternalChange);
     return () => {
       listeners.delete(onStoreChange);
       window.removeEventListener(PROJECTS_CHANGED_EVENT, onExternalChange);
     };
-  }, [includeArchived, flow]);
+  }, [includeArchived]);
 
   return {
     folders: state.folders,
