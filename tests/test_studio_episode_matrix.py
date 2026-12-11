@@ -129,8 +129,9 @@ class EpisodeMatrixPureTests(unittest.TestCase):
         )
         self.assertEqual(constants.PLATFORMS_BOUND_TO_CONTENT, ('blog',))
 
-    def test_polaris_preset_passes_validation_and_matches_spec(self):
-        preset = em.get_polaris_preset()
+    def test_podcast_weekly_preset_passes_validation_and_matches_spec(self):
+        preset = em.get_preset()
+        self.assertEqual(preset, em.PODCAST_WEEKLY_PRESET)
         self.assertIsNone(em.validate_config(preset))
         self.assertTrue(preset['enabled'])
         self.assertEqual(preset['master_language'], 'zh-TW')

@@ -258,17 +258,17 @@ export default function EpisodeMatrixSettingsPage() {
     }));
   };
 
-  // ---- 載入親紫之間預設（不直接儲存） ----
-  const loadPolarisPreset = () => {
+  // ---- 載入週更 Podcast 多語範本（不直接儲存） ----
+  const loadPreset = () => {
     if (!preset) return;
-    if (dirty && !confirm('目前表單有尚未儲存的變更，確定以「親紫之間預設」覆蓋表單內容嗎？')) return;
+    if (dirty && !confirm('目前表單有尚未儲存的變更，確定以「週更 Podcast 範本」覆蓋表單內容嗎？')) return;
     const cloned = cloneConfig(preset);
     setConfig(cloned);
     setRawText(JSON.stringify(cloned, null, 2));
     setRawError(null);
     setDirty(true);
     setError(null);
-    setNotice('已載入「親紫之間預設」到表單（尚未儲存）。請視需要填入各語系負責人後按右上角「儲存」。');
+    setNotice('已載入「週更 Podcast 範本」到表單（尚未儲存）。請視需要填入各語系負責人後按右上角「儲存」。');
   };
 
   // ---- 進階 JSON 套用 ----
@@ -337,8 +337,8 @@ export default function EpisodeMatrixSettingsPage() {
                 回內容專案
               </Link>
               {preset && (
-                <button type="button" onClick={loadPolarisPreset} className={`${btnGhost} whitespace-nowrap`}>
-                  <Sparkles size={14} /> 載入親紫之間預設
+                <button type="button" onClick={loadPreset} className={`${btnGhost} whitespace-nowrap`}>
+                  <Sparkles size={14} /> 載入週更 Podcast 範本
                 </button>
               )}
               <button
@@ -440,7 +440,7 @@ export default function EpisodeMatrixSettingsPage() {
                     {config.languages.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="py-6 text-center text-xs text-muted-foreground">
-                          尚未設定任何語言。可按上方「載入親紫之間預設」或在下方新增。
+                          尚未設定任何語言。可按上方「載入週更 Podcast 範本」或在下方新增。
                         </td>
                       </tr>
                     ) : config.languages.map((lang, idx) => (

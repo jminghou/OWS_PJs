@@ -88,12 +88,12 @@ Studio 的標籤（`studio_tags`）與公開站的 `blog.tags` 分離：前者�
 #### 親紫之間（Polaris）啟用步驟
 
 1. 進入「內容專案」，點擊「**集數矩陣設定**」（或直接開啟 `/admin/studio/episode-matrix`）。
-2. 點擊右上角「**載入親紫之間預設**」（此時僅載入至表單，尚未儲存）。
+2. 點擊右上角「**載入週更 Podcast 範本**」（此時僅載入至表單，尚未儲存）。
 3. 依序填入各語言的**負責人**（並可視需要調整各語言啟用平台或槽位數）。
 4. 點擊「**儲存**」（呼叫 `PUT /api/v1/studio/episode-matrix/config`）即完成啟用；不會在任何站台自動套用。
 5. 從設定中移除語言或平台**絕不刪除既有文件**，既有文件仍保留並顯示於矩陣回應的 `extra_documents`（「其他文件」）中。
 
-#### Polaris（親紫之間）範例設定（`studio_episode_matrix`）
+#### Polaris（親紫之間）範例設定（`studio_episode_matrix`，對應 `PODCAST_WEEKLY_PRESET`）
 
 ```json
 {

@@ -45,10 +45,10 @@ _LANG_CODE_RE = re.compile(r'^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$')
 _LINK_TYPE_RE = re.compile(r'^[a-z][a-z0-9_]{0,29}$')
 _WEEK_RE = re.compile(r'^(\d{4})-W(\d{2})$')
 
-_POLARIS_NON_MASTER_PLATFORMS = ['blog', 'youtube', 'facebook', 'instagram', 'threads', 'newsletter']
+_NON_MASTER_PLATFORMS = ['blog', 'youtube', 'facebook', 'instagram', 'threads', 'newsletter']
 
-# 親紫之間（Polaris_Parent）預設範本；不會自動套用，僅透過設定 API 供後台一鍵載入後儲存啟用。
-POLARIS_PRESET: Dict[str, Any] = {
+# 週更 Podcast 多語範本；不會自動套用，僅透過設定 API 供後台一鍵載入後儲存啟用。
+PODCAST_WEEKLY_PRESET: Dict[str, Any] = {
     'enabled': True,
     'master_language': 'zh-TW',
     'episode_code_format': DEFAULT_EPISODE_CODE_FORMAT,
@@ -76,16 +76,16 @@ POLARIS_PRESET: Dict[str, Any] = {
     ],
     'language_platforms': {
         'zh-TW': ['blog', 'podcast', 'youtube', 'facebook', 'instagram', 'threads', 'newsletter'],
-        'zh-CN': list(_POLARIS_NON_MASTER_PLATFORMS),
-        'en':    list(_POLARIS_NON_MASTER_PLATFORMS),
-        'ja':    list(_POLARIS_NON_MASTER_PLATFORMS),
-        'ko':    list(_POLARIS_NON_MASTER_PLATFORMS),
-        'es':    list(_POLARIS_NON_MASTER_PLATFORMS),
-        'nb':    list(_POLARIS_NON_MASTER_PLATFORMS),
-        'fr':    list(_POLARIS_NON_MASTER_PLATFORMS),
-        'de':    list(_POLARIS_NON_MASTER_PLATFORMS),
-        'ru':    list(_POLARIS_NON_MASTER_PLATFORMS),
-        'vi':    list(_POLARIS_NON_MASTER_PLATFORMS),
+        'zh-CN': list(_NON_MASTER_PLATFORMS),
+        'en':    list(_NON_MASTER_PLATFORMS),
+        'ja':    list(_NON_MASTER_PLATFORMS),
+        'ko':    list(_NON_MASTER_PLATFORMS),
+        'es':    list(_NON_MASTER_PLATFORMS),
+        'nb':    list(_NON_MASTER_PLATFORMS),
+        'fr':    list(_NON_MASTER_PLATFORMS),
+        'de':    list(_NON_MASTER_PLATFORMS),
+        'ru':    list(_NON_MASTER_PLATFORMS),
+        'vi':    list(_NON_MASTER_PLATFORMS),
     },
     'link_types': list(DEFAULT_LINK_TYPES),
 }
@@ -104,8 +104,8 @@ def default_disabled_config() -> Dict[str, Any]:
     }
 
 
-def get_polaris_preset() -> Dict[str, Any]:
-    return copy.deepcopy(POLARIS_PRESET)
+def get_preset() -> Dict[str, Any]:
+    return copy.deepcopy(PODCAST_WEEKLY_PRESET)
 
 
 def _normalize_language(item: Dict[str, Any]) -> Dict[str, Any]:
@@ -316,7 +316,7 @@ def validate_config(raw: Any) -> Optional[str]:
     return None
 
 
-assert validate_config(POLARIS_PRESET) is None
+assert validate_config(PODCAST_WEEKLY_PRESET) is None
 
 
 def load_config() -> Dict[str, Any]:

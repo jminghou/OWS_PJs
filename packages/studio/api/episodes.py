@@ -23,7 +23,7 @@ from packages.studio.episode_matrix import (
     effective_link_types,
     effective_owner,
     effective_stage,
-    get_polaris_preset,
+    get_preset,
     has_slot_collision,
     load_config,
     map_documents_to_matrix,
@@ -41,7 +41,7 @@ from packages.studio.models import StudioDocument, StudioProject
 def _config_payload(cfg: dict) -> dict:
     return {
         'config': cfg,
-        'preset': get_polaris_preset(),
+        'preset': get_preset(),
         'platforms': list(PLATFORMS),
         'link_types': effective_link_types(cfg),
         'link_statuses': list(LINK_STATUSES),
