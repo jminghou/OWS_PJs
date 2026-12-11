@@ -430,3 +430,29 @@ export interface EpisodesWeekResponse {
   episodes: WeekEpisodeItem[];
   exceptions: WeekExceptionItem[];
 }
+
+// ==================== 工作佇列（Work Queue） ====================
+
+export interface WorkQueueItem extends Document {
+  project: { id: number; title: string; stage: Stage };
+  due_at: string | null;
+  review_pending: boolean;
+}
+
+export interface WorkQueueQuery {
+  language?: string | string[];
+  platform?: string | string[];
+  stage?: string | string[];
+  review_pending?: 0 | 1;
+  q?: string;
+  from?: string;
+  to?: string;
+  include_archived?: 0 | 1;
+  page?: number;
+  per_page?: number;
+}
+
+export interface WorkQueueResponse {
+  items: WorkQueueItem[];
+  pagination: Pagination;
+}

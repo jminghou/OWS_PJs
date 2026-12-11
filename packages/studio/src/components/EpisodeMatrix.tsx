@@ -1076,7 +1076,7 @@ function DocumentMetaDialog({
               href={STUDIO_ROUTES.workspace(doc.id)}
               className="inline-flex items-center gap-1 text-xs text-admin-accent-600 dark:text-admin-accent-200 hover:underline mt-1"
             >
-              前往寫作工作區 <ExternalLink size={11} />
+              前往工作佇列 <ExternalLink size={11} />
             </Link>
           </div>
           <button type="button" onClick={onClose} aria-label="關閉" className="text-muted-foreground hover:text-foreground">

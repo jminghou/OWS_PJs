@@ -285,6 +285,7 @@ Content-Type: application/json
 | `DELETE /api/v1/studio/project-folders/<fid>` | `studio.write` | 刪除資料夾 `{base_version?}`，子資料夾與專案移至上一層 |
 | `POST /api/v1/studio/project-folders/move-projects` | `studio.write` | 批次移動專案 `{project_ids, folder_id, base_version?}` |
 | `GET /api/v1/studio/projects?compact=1` | `studio.read` | 輕量專案列表（可搭配 `include_archived=1`、`stage`、`flow`、`q`），不含分頁與 N+1 查詢 |
+| `GET /api/v1/studio/work-queue` | `studio.read` | 跨專案唯讀工作佇列（支援 `language`、`platform`、`stage`、`review_pending=1`、`q`、`from`/`to` 台北日期、`include_archived=0|1`、`page`、`per_page` 預設 50／上限 100），依到期日升冪（無到期日最後）與 `updated_at` 降冪排序 |
 
 - 所有資料夾變更端點皆支援 `base_version` 樂觀鎖（版本不符回 `409`），且未知欄位回 `422`。
 
