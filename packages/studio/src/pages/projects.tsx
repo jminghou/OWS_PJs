@@ -1,202 +1,103 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminLayout } from '@ows/admin-app';
-import { ChevronDown, ChevronRight, ExternalLink, FolderOpen, Link2, Plus, Settings, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, ExternalLink, FolderOpen, Link2, Plus, Trash2, X } from 'lucide-react';
 import { contentApi } from '@ows/platform-api';
 import { cardApi, documentApi, projectApi } from '../api';
-import { FLOW_STEPS, PLATFORMS, PLATFORM_META, STAGE_META, STUDIO_ROUTES } from '../constants';
-import { currentIsoWeekTw, isoWeekFromStoredUtc, shiftIsoWeek, useEpisodeMatrixConfig } from '../episodeMatrix';
+import { PLATFORMS, PLATFORM_META, STUDIO_ROUTES } from '../constants';
+import { useEpisodeMatrixConfig } from '../episodeMatrix';
+import { notifyProjectsChanged } from '../projectTreeStore';
 import { EpisodeMatrix } from '../components/EpisodeMatrix';
 import { PlatformIcon } from '../components/PlatformIcon';
-import type { FlowStep } from '../constants';
-import type { Card, EpisodeMatrixConfig, Platform, Project, ProjectDetail, Stage } from '../types';
+import type { Card, EpisodeMatrixConfig, Platform, ProjectDetail, Stage } from '../types';
 import { CardPicker } from '../components/CardPicker';
 import { NewProjectDialog } from '../components/NewProjectDialog';
 import { TagChips } from '../components/TagChips';
 import {
-  Empty, EmptyState, KindBadge, LanguageBadge, PlatformBadge, Section, SidebarItem, SidebarSearch, StageBadge, StageSelect, StudioSplit,
-  btnDanger, btnGhost, btnPrimary, inputCls, relativeTime, selectCls, stripHtml,
+  Empty, EmptyState, KindBadge, LanguageBadge, PlatformBadge, Section, StageBadge, StageSelect,
+  btnDanger, btnGhost, btnPrimary, inputCls, relativeTime, stripHtml,
 } from '../components/ui';
 
 function ProjectsPageContent() {
   const router = useRouter();
   const params = useSearchParams();
   const selectedId = params.get('id') ? Number(params.get('id')) : null;
-  // 手機：返回清單時保留其他篩選參數，只拿掉 id
-  const backToList = () => { const q = new URLSearchParams(params.toString()); q.delete('id'); q.delete('new'); router.push(`?${q.toString()}`); };
-  const stageParam = (params.get('stage') as Stage | null) || 'all';
-  const flowParam = (params.get('flow') as FlowStep | null) || null;
 
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [stage, setStage] = useState<Stage | 'all'>(stageParam);
-  const [flow, setFlow] = useState<FlowStep | null>(flowParam);
-  useEffect(() => { setFlow(flowParam); }, [flowParam]);
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [weekFilter, setWeekFilter] = useState<'all' | 'this' | 'next'>('all');
   const { config: matrixConfig } = useEpisodeMatrixConfig();
-  const matrixEnabled = matrixConfig.enabled;
-
-  const filteredProjects = useMemo(() => {
-    if (!matrixEnabled || weekFilter === 'all') return projects;
-    const thisWeek = currentIsoWeekTw();
-    const targetWeek = weekFilter === 'this' ? thisWeek : shiftIsoWeek(thisWeek, 1);
-    return projects.filter((p) => {
-      const attrs = p.attributes || {};
-      const tw = typeof attrs.target_week === 'string' ? attrs.target_week.trim() : '';
-      if (tw) return tw === targetWeek;
-      const pub = typeof attrs.target_publish_at === 'string' ? attrs.target_publish_at : null;
-      return isoWeekFromStoredUtc(pub) === targetWeek;
-    });
-  }, [projects, matrixEnabled, weekFilter]);
-
-  const loadList = useCallback(() => {
-    setLoading(true);
-    projectApi.list({ stage: flow ? undefined : stage, flow: flow || undefined, search: search || undefined, per_page: 100, include_archived: stage === 'archived' ? 1 : undefined })
-      .then((r) => setProjects(r.projects)).finally(() => setLoading(false));
-  }, [stage, flow, search]);
-  useEffect(() => { const t = setTimeout(loadList, 200); return () => clearTimeout(t); }, [loadList]);
 
   const loadDetail = useCallback(() => {
-    if (!selectedId) { setDetail(null); return; }
-    projectApi.get(selectedId).then(setDetail).catch(() => setDetail(null));
+    if (!selectedId) {
+      setDetail(null);
+      setLoadingDetail(false);
+      return;
+    }
+    setLoadingDetail(true);
+    projectApi.get(selectedId)
+      .then(setDetail)
+      .catch(() => setDetail(null))
+      .finally(() => setLoadingDetail(false));
   }, [selectedId]);
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
   return (
     <AdminLayout>
-      <StudioSplit
-        sidebarWidth={300}
-        hasSelection={!!selectedId}
-        onMobileBack={backToList}
-        mobileTitle={detail?.title}
-        sidebar={
-          <div className="flex flex-col h-full">
-            <div className="p-3 border-b border-border/60">
-              <button type="button" onClick={() => setCreating(true)} className={`${btnGhost} w-full justify-center`}><Plus size={16} /> 新專案</button>
-            </div>
-            <SidebarSearch value={search} onChange={setSearch} placeholder="搜尋專案…" />
-            <div className="px-3 pt-2 pb-1 flex items-center gap-1.5">
-              <select value={flow ? `flow:${flow}` : stage} onChange={(e) => {
-                const v = e.target.value;
-                if (v.startsWith('flow:')) { setFlow(v.slice(5) as FlowStep); setStage('all'); }
-                else { setFlow(null); setStage(v as Stage | 'all'); }
-              }} className={`${selectCls} w-full`}>
-                <option value="all">全部（不含封存）</option>
-                <optgroup label="流程">
-                  {FLOW_STEPS.map((s) => <option key={s.key} value={`flow:${s.key}`}>{s.label}</option>)}
-                </optgroup>
-                <optgroup label="階段">
-                  {(Object.keys(STAGE_META) as Stage[]).map((s) => <option key={s} value={s}>{STAGE_META[s].label}</option>)}
-                </optgroup>
-              </select>
-            </div>
-            <div className="px-3 pb-1.5 flex items-center gap-1.5 text-xs">
-              {matrixEnabled && (
-                <div className="inline-flex items-center gap-1">
-                  {([
-                    { key: 'all', label: '全部' },
-                    { key: 'this', label: '本週' },
-                    { key: 'next', label: '下週' },
-                  ] as const).map((w) => (
-                    <button
-                      key={w.key}
-                      type="button"
-                      onClick={() => setWeekFilter(w.key)}
-                      className={`px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap transition ${
-                        weekFilter === w.key
-                          ? 'bg-foreground text-background font-medium'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                      }`}
-                    >
-                      {w.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <Link
-                href={STUDIO_ROUTES.episodeMatrix}
-                className="ml-auto inline-flex items-center gap-1 text-muted-foreground hover:text-foreground whitespace-nowrap"
-                title="集數矩陣設定"
-              >
-                <Settings size={12} /> 集數矩陣設定
-              </Link>
-            </div>
-            <div className="flex-1 overflow-y-auto border-t border-border/60 mt-1">
-              {loading ? <Empty text="載入中…" /> : filteredProjects.length === 0 ? <Empty text="沒有專案" /> : filteredProjects.map((p) => {
-                const attrs = p.attributes || {};
-                const epCode = matrixEnabled && typeof attrs.episode_code === 'string' && attrs.episode_code.trim() ? attrs.episode_code.trim() : '';
-                const epWeek = matrixEnabled && typeof attrs.target_week === 'string' && attrs.target_week.trim() ? attrs.target_week.trim() : '';
-                const prog = matrixEnabled ? p.progress : undefined;
-                const done = prog ? prog.published + prog.scheduled : 0;
-                const pct = prog && prog.planned > 0 ? Math.min(100, Math.round((done / prog.planned) * 100)) : 0;
-                return (
-                  <SidebarItem key={p.id} active={selectedId === p.id} onClick={() => router.push(STUDIO_ROUTES.project(p.id))}>
-                    <div className="flex items-center gap-1.5">
-                      {prog?.overdue && (
-                        <span
-                          className="h-2 w-2 rounded-full bg-rose-500 flex-shrink-0"
-                          title="此專案有逾期文件"
-                          aria-label="逾期"
-                        />
-                      )}
-                      <span className="text-sm font-medium text-foreground truncate flex-1">{p.title}</span>
-                      <StageBadge stage={p.stage} />
-                    </div>
-                    {matrixEnabled && (epCode || epWeek) && (
-                      <div className="flex items-center gap-1.5 mt-1 text-[10px]">
-                        {epCode && (
-                          <span className="px-1.5 py-0.5 rounded bg-admin-accent-50 text-admin-accent-800 dark:bg-admin-accent-800/40 dark:text-admin-accent-100 font-mono font-medium whitespace-nowrap">
-                            {epCode}
-                          </span>
-                        )}
-                        {epWeek && (
-                          <span className="text-muted-foreground font-mono whitespace-nowrap">{epWeek}</span>
-                        )}
-                      </div>
-                    )}
-                    {matrixEnabled && prog && prog.planned > 0 && (
-                      <div className="flex items-center gap-2 mt-1.5">
-                        <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
-                          <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
-                        </div>
-                        <span className="text-[10px] text-muted-foreground tabular-nums whitespace-nowrap">
-                          {done}/{prog.planned}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex items-center gap-1 mt-1 text-[11px] text-muted-foreground">
-                      {Object.entries(p.document_counts || {}).map(([pl, n]) => <span key={pl} className="inline-flex items-center gap-1" title={PLATFORM_META[pl as Platform]?.label}><PlatformIcon platform={pl as Platform} size={11} />{n}</span>)}
-                      <span className="ml-auto">{relativeTime(p.updated_at)}</span>
-                    </div>
-                  </SidebarItem>
-                );
-              })}
-            </div>
-          </div>
-        }
-      >
-        {detail ? (
+      {selectedId ? (
+        detail && detail.id === selectedId ? (
           <ProjectDetailView
             key={detail.id}
             project={detail}
             matrixConfig={matrixConfig}
-            onChanged={() => { loadDetail(); loadList(); }}
-            onDeleted={() => { router.push(STUDIO_ROUTES.projects); loadList(); }}
+            onChanged={() => { loadDetail(); notifyProjectsChanged(); }}
+            onDeleted={() => { notifyProjectsChanged(); router.push(STUDIO_ROUTES.projects); }}
           />
-        ) : (
-          <div className="flex items-center justify-center h-full">
-            <EmptyState icon={<FolderOpen size={48} />} title="選擇一個內容專案" description="或建立新專案，把同一主題的觀點、資料與各平台版本收在一起" />
+        ) : loadingDetail ? (
+          <div className="flex items-center justify-center min-h-[60vh]">
+            <Empty text="載入專案中…" />
           </div>
-        )}
-      </StudioSplit>
+        ) : (
+          <div className="flex items-center justify-center min-h-[60vh]">
+            <EmptyState
+              icon={<FolderOpen size={48} />}
+              title="找不到此內容專案"
+              description="請從左側專案樹選擇其他專案，或建立新專案。"
+              action={
+                <button type="button" onClick={() => setCreating(true)} className={btnPrimary}>
+                  <Plus size={16} /> 新專案
+                </button>
+              }
+            />
+          </div>
+        )
+      ) : (
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <EmptyState
+            icon={<FolderOpen size={48} />}
+            title="選擇左側專案，或建立新專案"
+            description="從左側專案樹選擇一個內容專案，或建立新專案把同一主題的觀點、資料與各平台版本收在一起。"
+            action={
+              <button type="button" onClick={() => setCreating(true)} className={btnPrimary}>
+                <Plus size={16} /> 新專案
+              </button>
+            }
+          />
+        </div>
+      )}
 
-      {creating && <NewProjectDialog onClose={() => setCreating(false)} onCreated={(id) => { loadList(); router.push(STUDIO_ROUTES.project(id)); }} />}
+      {creating && (
+        <NewProjectDialog
+          onClose={() => setCreating(false)}
+          onCreated={(id) => {
+            notifyProjectsChanged();
+            router.push(STUDIO_ROUTES.project(id));
+          }}
+        />
+      )}
     </AdminLayout>
   );
 }

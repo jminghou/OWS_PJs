@@ -1,9 +1,10 @@
 import { request } from '@ows/platform-api/client';
 import type {
-  ApplyTemplateResponse, ArticleSettings, Card, CardKind, CardRef, ContentStatus, Document, DocumentMetaPatch,
-  EditorOptions, EpisodeMatrixConfig, EpisodeMatrixConfigResponse, EpisodesWeekResponse, InboxItem, InboxStatus,
-  Pagination, Platform, Project, ProjectDetail, ProjectMatrixResponse, ProjectMetaPatch, Revision, SearchResults,
-  Source, Stage, StudioTag, TagTargetType, TodayResponse,
+  ApplyTemplateResponse, ArticleSettings, Card, CardKind, CardRef, CompactProject, ContentStatus, Document,
+  DocumentMetaPatch, EditorOptions, EpisodeMatrixConfig, EpisodeMatrixConfigResponse, EpisodesWeekResponse,
+  InboxItem, InboxStatus, Pagination, Platform, Project, ProjectDetail, ProjectFolder, ProjectFolderTree,
+  ProjectMatrixResponse, ProjectMetaPatch, Revision, SearchResults, Source, Stage, StudioTag, TagTargetType,
+  TodayResponse,
 } from '../types';
 
 const BASE = '/studio';
@@ -15,6 +16,8 @@ export const todayApi = {
 export const projectApi = {
   list: (params?: { stage?: string; flow?: string; search?: string; page?: number; per_page?: number; include_archived?: 1 }) =>
     request<{ projects: Project[]; pagination: Pagination }>(`${BASE}/projects`, { params }),
+  listCompact: (params?: { stage?: string; flow?: string; search?: string; q?: string; include_archived?: 1 }) =>
+    request<{ projects: CompactProject[] }>(`${BASE}/projects`, { params: { ...params, compact: 1 } }),
   get: (id: number) => request<ProjectDetail>(`${BASE}/projects/${id}`),
   create: (data: Partial<Project> & { title: string; tag_ids?: number[] }) =>
     request<{ id: number; project: Project }>(`${BASE}/projects`, { method: 'POST', body: JSON.stringify(data) }),
@@ -162,8 +165,38 @@ export const episodeMatrixApi = {
     request<EpisodesWeekResponse>(`${BASE}/episodes/week`, { params }),
 };
 
+export const projectFolderApi = {
+  getTree: () => request<ProjectFolderTree>(`${BASE}/project-folders`),
+  create: (data: { name: string; parent_id?: string | null; base_version?: number }) =>
+    request<{ folder: ProjectFolder } & ProjectFolderTree>(`${BASE}/project-folders`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  update: (id: string, data: { name?: string; parent_id?: string | null; order?: number; base_version?: number }) =>
+    request<{ folder: ProjectFolder } & ProjectFolderTree>(`${BASE}/project-folders/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  delete: (id: string, data?: { base_version?: number }) =>
+    request<{ moved_project_ids: number[]; deleted_id: string; new_parent_id: string | null } & ProjectFolderTree>(
+      `${BASE}/project-folders/${id}`,
+      {
+        method: 'DELETE',
+        body: data ? JSON.stringify(data) : undefined,
+      },
+    ),
+  moveProjects: (data: { project_ids: number[]; folder_id: string | null; base_version?: number }) =>
+    request<{ moved_project_ids: number[]; folder_id: string | null } & ProjectFolderTree>(
+      `${BASE}/project-folders/move-projects`,
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      },
+    ),
+};
+
 export const studioApi = {
   today: todayApi, projects: projectApi, documents: documentApi, cards: cardApi,
   inbox: inboxApi, tags: tagApi, publishing: publishingApi, search: searchApi,
-  episodeMatrix: episodeMatrixApi,
+  episodeMatrix: episodeMatrixApi, projectFolders: projectFolderApi,
 };

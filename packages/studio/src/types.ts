@@ -346,6 +346,33 @@ export interface ProjectMetaPatch {
   target_week?: string | null;
   target_publish_at?: string | null;
   links?: ExternalLink[] | null;
+  folder_id?: string | null;
+  folder_order?: number | null;
+}
+
+export interface ProjectFolder {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  order: number;
+}
+
+export interface ProjectFolderTree {
+  version: number;
+  folders: ProjectFolder[];
+}
+
+export interface CompactProject {
+  id: number;
+  title: string;
+  stage: Stage;
+  updated_at: string | null;
+  episode_code?: string | null;
+  target_week?: string | null;
+  target_publish_at?: string | null;
+  folder_id?: string | null;
+  folder_order?: number | null;
+  progress?: ProjectListProgress;
 }
 
 export interface DocumentMetaPatch {

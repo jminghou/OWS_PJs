@@ -271,8 +271,22 @@ Content-Type: application/json
 ```
 
 - 僅接受白名單鍵（未知鍵回 `422`）；將鍵設為 `null` 會移除該鍵。
+- 專案 `meta` 亦支援 `folder_id`（`null` 或既有資料夾 ID）與 `folder_order`（`0..100000` 整數），且不受集數矩陣是否啟用影響。
 - `slot_index` 範圍 `1..5`，若與同專案／平台／語言既有文件碰撞回 `409`。
 - `links` 最多 50 筆，`url` 僅允許 `http`/`https`，`id` 與 `updated_at` 由伺服器自動維護。
+
+#### 專案資料夾樹與輕量專案列表（選用）
+
+| 方法與路徑 | 權限 | 說明 |
+|---|---|---|
+| `GET /api/v1/studio/project-folders` | `studio.read` | 取得資料夾樹 `{version, folders}` |
+| `POST /api/v1/studio/project-folders` | `studio.write` | 建立資料夾 `{name, parent_id?, base_version?}` |
+| `PATCH /api/v1/studio/project-folders/<fid>` | `studio.write` | 重新命名／移動／排序 `{name?, parent_id?, order?, base_version?}` |
+| `DELETE /api/v1/studio/project-folders/<fid>` | `studio.write` | 刪除資料夾 `{base_version?}`，子資料夾與專案移至上一層 |
+| `POST /api/v1/studio/project-folders/move-projects` | `studio.write` | 批次移動專案 `{project_ids, folder_id, base_version?}` |
+| `GET /api/v1/studio/projects?compact=1` | `studio.read` | 輕量專案列表（可搭配 `include_archived=1`、`stage`、`flow`、`q`），不含分頁與 N+1 查詢 |
+
+- 所有資料夾變更端點皆支援 `base_version` 樂觀鎖（版本不符回 `409`），且未知欄位回 `422`。
 
 #### 查詢集數矩陣
 

@@ -41,6 +41,8 @@ export interface AdminNavItem {
   divider?: boolean;
   /** 項目右側的徽章（例如收集箱待整理數）。labeled 模式顯示。 */
   badge?: ReactNode;
+  /** 項目下方附加的子面板（例如側欄樹狀清單）。僅 labeled 模式於群組展開時顯示。 */
+  panel?: ReactNode;
   /** 屬於哪個平台模組（未啟用的模組整組不顯示）。站台 extraNav 通常不設。 */
   module?: AdminModule;
 }

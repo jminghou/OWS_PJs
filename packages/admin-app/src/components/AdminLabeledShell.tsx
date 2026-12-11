@@ -8,7 +8,8 @@
  * 不動 Tailwind 的 darkMode 設定，公開站完全不受影響。
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@ows/platform-api';
@@ -29,6 +30,14 @@ function GenericNavIcon() {
   );
 }
 const COLLAPSED_KEY = 'ows-admin-nav-collapsed';
+const SIDEBAR_WIDTH_KEY = 'ows-admin-sidebar-width';
+const DEFAULT_SIDEBAR_WIDTH = 240;
+const MIN_SIDEBAR_WIDTH = 200;
+const MAX_SIDEBAR_WIDTH = 480;
+
+function clampSidebarWidth(value: number): number {
+  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(value)));
+}
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -54,12 +63,66 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
   const [theme, setTheme] = useState<Theme>('light');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [desktopSidebarHidden, setDesktopSidebarHidden] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(DEFAULT_SIDEBAR_WIDTH);
+  const [resizing, setResizing] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
+  const cleanupResizeRef = useRef<(() => void) | null>(null);
 
   // 初始狀態放在 effect 讀，避免 SSR/CSR 不一致
   useEffect(() => {
     setTheme(readJson<Theme>(THEME_KEY, 'light'));
     setCollapsed(readJson<Record<string, boolean>>(COLLAPSED_KEY, {}));
+    const savedWidth = readJson<number>(SIDEBAR_WIDTH_KEY, DEFAULT_SIDEBAR_WIDTH);
+    if (typeof savedWidth === 'number' && Number.isFinite(savedWidth)) {
+      setSidebarWidth(clampSidebarWidth(savedWidth));
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cleanupResizeRef.current?.();
+    };
+  }, []);
+
+  const startResize = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    cleanupResizeRef.current?.();
+    const startX = e.clientX;
+    const startW = sidebarWidth;
+    let latestW = startW;
+
+    setResizing(true);
+    const prevUserSelect = document.body.style.userSelect;
+    const prevCursor = document.body.style.cursor;
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'col-resize';
+
+    const onMove = (ev: MouseEvent) => {
+      latestW = clampSidebarWidth(startW + (ev.clientX - startX));
+      setSidebarWidth(latestW);
+    };
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      document.body.style.userSelect = prevUserSelect;
+      document.body.style.cursor = prevCursor;
+      setResizing(false);
+      cleanupResizeRef.current = null;
+    };
+    const onUp = () => {
+      cleanup();
+      try { window.localStorage.setItem(SIDEBAR_WIDTH_KEY, JSON.stringify(latestW)); } catch { /* ignore */ }
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    cleanupResizeRef.current = cleanup;
+  }, [sidebarWidth]);
+
+  const resetSidebarWidth = useCallback(() => {
+    setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+    try { window.localStorage.setItem(SIDEBAR_WIDTH_KEY, JSON.stringify(DEFAULT_SIDEBAR_WIDTH)); } catch { /* ignore */ }
   }, []);
 
   // 抽屜：Esc 關閉
@@ -143,6 +206,11 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
                         <span className="truncate flex-1">{item.label}</span>
                         {item.badge && <span className="flex-shrink-0 text-xs text-muted-foreground">{item.badge}</span>}
                       </Link>
+                      {item.panel && (
+                        <div className="mt-1 mb-1.5">
+                          {item.panel}
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -166,6 +234,18 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
             aria-label="開啟選單"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => setDesktopSidebarHidden((v) => !v)}
+            className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            title={desktopSidebarHidden ? '展開側欄' : '收合側欄'}
+            aria-label={desktopSidebarHidden ? '展開側欄' : '收合側欄'}
+            aria-expanded={!desktopSidebarHidden}
+          >
+            <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
@@ -226,16 +306,37 @@ export default function AdminLabeledShell({ children }: { children: React.ReactN
         </header>
 
         <div className="flex flex-1 min-h-0">
-          {/* 桌面側欄 */}
-          <aside className="hidden lg:flex flex-col w-60 flex-shrink-0 border-r border-border bg-card">
-            {sidebar}
-          </aside>
+          {/* 桌面側欄（可拖曳右側調整寬度，雙擊重設） */}
+          {!desktopSidebarHidden && (
+            <aside
+              style={{ width: sidebarWidth, maxWidth: '45vw' }}
+              className="relative hidden lg:flex flex-col flex-shrink-0 border-r border-border bg-card"
+            >
+              {sidebar}
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="調整側欄寬度（雙擊重設）"
+                title="拖曳調整側欄寬度，雙擊重設"
+                onMouseDown={startResize}
+                onDoubleClick={resetSidebarWidth}
+                className={`absolute top-0 right-0 bottom-0 w-1.5 -mr-[3px] cursor-col-resize z-20 transition-colors ${
+                  resizing ? 'bg-admin-accent-500/60' : 'hover:bg-admin-accent-500/40'
+                }`}
+              />
+            </aside>
+          )}
 
           {/* 行動抽屜 */}
           {drawerOpen && (
             <div className="fixed inset-0 z-50 lg:hidden">
               <div className="absolute inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} />
-              <aside className="absolute inset-y-0 left-0 w-[85%] max-w-[18rem] bg-card border-r border-border flex flex-col shadow-xl pb-[env(safe-area-inset-bottom)]">
+              <aside
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest('a[href]')) setDrawerOpen(false);
+                }}
+                className="absolute inset-y-0 left-0 w-[85%] max-w-[18rem] bg-card border-r border-border flex flex-col shadow-xl pb-[env(safe-area-inset-bottom)]"
+              >
                 <div className="flex items-center justify-between h-14 px-4 border-b border-border">
                   <span className="font-semibold">{productName || siteName}</span>
                   <button type="button" onClick={() => setDrawerOpen(false)} className="-mr-2 flex items-center justify-center w-11 h-11 text-muted-foreground" aria-label="關閉">
