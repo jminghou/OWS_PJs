@@ -116,6 +116,61 @@ def list_documents(project_id):
     return jsonify({'documents': attach_tags('document', [d.to_dict(include_body=False) for d in docs])})
 
 
+def create_document_record(
+    project: StudioProject,
+    platform: str,
+    language: str,
+    title: str,
+    body: str = '',
+    stage: str = 'write',
+    summary=None,
+    attributes=None,
+    work_id=None,
+    translation_source_id=None,
+    source_fingerprint=None,
+    tag_ids=None,
+):
+    """建立一筆 StudioDocument（若屬 blog 平台則同步建立草稿 Content 並標記同步）。不 commit。"""
+    content = None
+    if platform in PLATFORMS_BOUND_TO_CONTENT:
+        content = Content(
+            title=title,
+            content=body,
+            summary=summary,
+            slug=_unique_content_slug(title),
+            status='draft',
+            content_type='article',
+            author_id=current_user_id(),
+            language=language,
+        )
+        db.session.add(content)
+        db.session.flush()
+
+    doc_kwargs = {
+        'project_id': project.id,
+        'platform': platform,
+        'language': language,
+        'title': title,
+        'body': body,
+        'stage': stage,
+        'content_id': content.id if content else None,
+        'translation_source_id': translation_source_id,
+        'source_fingerprint': source_fingerprint,
+        'attributes': dict(attributes) if attributes else {},
+    }
+    if work_id is not None:
+        doc_kwargs['work_id'] = work_id
+
+    document = StudioDocument(**doc_kwargs)
+    db.session.add(document)
+    db.session.flush()
+    if tag_ids is not None:
+        set_tags('document', document.id, tag_ids or [])
+    if content:
+        _mark_synced(document)
+    return document, content
+
+
 @bp.route('/projects/<int:project_id>/documents', methods=['POST'])
 @studio_write
 @with_session
@@ -128,49 +183,28 @@ def create_document(project_id):
         return bad_request('Invalid platform')
     title = (data.get('title') or project.title).strip()
     body = data.get('body') or ''
-    from packages.studio.api.languages import language_options
+    from packages.studio.api.languages import allowed_languages_for_platform, language_options
     options = language_options()
     language = data.get('language') or options['default_language']
-    if language not in options['languages']:
+    if language not in allowed_languages_for_platform(platform):
         return bad_request('This language is not enabled')
     if data.get('stage', 'write') not in STAGES or data.get('stage') in ('published', 'scheduled'):
         return bad_request('Create a draft before publishing')
-    content = None
 
-    if platform in PLATFORMS_BOUND_TO_CONTENT:
-        content_id = data.get('content_id')
-        if content_id:
-            return bad_request('Use the article adoption endpoint to preserve its language family', 409)
-        else:
-            content = Content(
-                title=title,
-                content=body,
-                summary=data.get('summary'),
-                slug=_unique_content_slug(title),
-                status='draft',
-                content_type='article',
-                author_id=current_user_id(),
-                language=language,
-            )
-            db.session.add(content)
-            db.session.flush()
+    if platform in PLATFORMS_BOUND_TO_CONTENT and data.get('content_id'):
+        return bad_request('Use the article adoption endpoint to preserve its language family', 409)
 
-    document = StudioDocument(
-        project_id=project.id,
+    document, content = create_document_record(
+        project=project,
         platform=platform,
         language=language,
         title=title,
         body=body,
         stage=data.get('stage') or 'write',
-        content_id=content.id if content else None,
+        summary=data.get('summary'),
         attributes=data.get('attributes') or {},
+        tag_ids=data.get('tag_ids') if 'tag_ids' in data else None,
     )
-    db.session.add(document)
-    db.session.flush()
-    if 'tag_ids' in data:
-        set_tags('document', document.id, data.get('tag_ids') or [])
-    if content:
-        _mark_synced(document)
     db.session.commit()
     if content:
         invalidate_public_cache()

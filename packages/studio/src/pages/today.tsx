@@ -7,9 +7,11 @@ import { Image as ImageIcon, Link2, Quote } from 'lucide-react';
 import { todayApi } from '../api';
 import { FLOW_STEPS, PLATFORM_META, STUDIO_ROUTES } from '../constants';
 import type { FlowStep } from '../constants';
+import { useEpisodeMatrixConfig } from '../episodeMatrix';
 import type { InboxItem, TodayResponse } from '../types';
 import { FlowBar } from '../components/FlowBar';
 import { NewProjectDialog } from '../components/NewProjectDialog';
+import { WeeklyEpisodesPanel } from '../components/WeeklyEpisodesPanel';
 import { Empty, PageHeader, Section, StageBadge, StudioPage, btnPrimary, relativeTime } from '../components/ui';
 
 const INBOX_KIND: Record<InboxItem['kind'], { label: string; icon: React.ReactNode }> = {
@@ -22,6 +24,7 @@ export default function TodayPage() {
   const [data, setData] = useState<TodayResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const { config: matrixConfig } = useEpisodeMatrixConfig();
 
   useEffect(() => {
     todayApi.get().then(setData).catch((e) => setError(e.message || '載入失敗'));
@@ -46,6 +49,8 @@ export default function TodayPage() {
           actions={<button type="button" onClick={() => setCreating(true)} className={btnPrimary}>建立內容專案</button>}
         />
         {error && <p className="text-sm text-destructive mb-4">{error}</p>}
+
+        {matrixConfig.enabled && <WeeklyEpisodesPanel config={matrixConfig} />}
 
         <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-4 mb-4">
           <Section title="繼續寫作" extra={<Link href={STUDIO_ROUTES.projects} className="text-xs text-muted-foreground hover:text-foreground">全部專案</Link>}>

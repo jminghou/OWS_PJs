@@ -125,7 +125,7 @@ X-CSRF-TOKEN: <csrf_token>
 Content-Type: application/json
 
 {
-  "platform": "blog",                 // 必須：blog, facebook, instagram, threads, linkedin, newsletter, video_script
+  "platform": "blog",                 // 必須：blog, facebook, instagram, threads, linkedin, newsletter, video_script, podcast, youtube
   "title": "如何建立孩子的安全感",     // 可選，預設用專案標題
   "body": "## 前言\n\nMarkdown...",   // 可選，Markdown 內文
   "language": "zh-TW",                // 可選，預設 zh-TW
@@ -219,6 +219,95 @@ Content-Type: application/json
 | `unpublish` | 下架 | `contents.publish` |
 
 **注意**：`editor` 角色已有這些權限。
+
+### 2.6 集數矩陣相關端點（選用，既有端點維持不變）
+
+> 以下端點供集數矩陣工作流（或 Bot 寫入集數編號、連結、補齊衍生草稿）使用；當站台未啟用 `studio_episode_matrix` 時，既有建立／更新端點行為完全不變。
+
+#### 專案與文件受控中繼資料（白名單 PATCH）
+
+既有 `PUT /documents/<id>` 維持不接受 `attributes`。更新集數與連結中繼資料請改用：
+
+```http
+PATCH /api/v1/studio/projects/<project_id>/meta
+Cookie: ...
+X-CSRF-TOKEN: <csrf_token>
+Content-Type: application/json
+
+{
+  "meta": {
+    "episode_code": "EP2026-W15-01",
+    "target_week": "2026-W15",
+    "target_publish_at": "2026-04-10T10:00",
+    "links": [
+      {
+        "type": "podcast_host",
+        "label": "Apple Podcast",
+        "url": "https://podcasts.apple.com/...",
+        "language": "zh-TW",
+        "status": "published",
+        "note": ""
+      }
+    ]
+  }
+}
+```
+
+```http
+PATCH /api/v1/studio/documents/<document_id>/meta
+Cookie: ...
+X-CSRF-TOKEN: <csrf_token>
+Content-Type: application/json
+
+{
+  "meta": {
+    "slot_index": 1,
+    "format": "reel",
+    "owner": "Alice",
+    "target_publish_at": "2026-04-12T18:00",
+    "links": []
+  }
+}
+```
+
+- 僅接受白名單鍵（未知鍵回 `422`）；將鍵設為 `null` 會移除該鍵。
+- `slot_index` 範圍 `1..5`，若與同專案／平台／語言既有文件碰撞回 `409`。
+- `links` 最多 50 筆，`url` 僅允許 `http`/`https`，`id` 與 `updated_at` 由伺服器自動維護。
+
+#### 查詢集數矩陣
+
+```http
+GET /api/v1/studio/projects/<project_id>/matrix
+```
+
+回傳 `{enabled, project, columns, rows, cells, extra_documents, progress}`，每個儲存格包含 `document`（不含 `body`，附帶 `badges` 與 `effective_owner`）及 `planned` 旗標。
+
+#### 批次套用模板（冪等）
+
+```http
+POST /api/v1/studio/projects/<project_id>/matrix/apply-template
+Cookie: ...
+X-CSRF-TOKEN: <csrf_token>
+Content-Type: application/json
+
+{
+  "languages": ["zh-TW", "en"],   // 可選，省略代表全部啟用語言
+  "platforms": ["podcast", "facebook"], // 可選；未明確含 "blog" 時不建 blog，且永不批次建多語 blog 翻譯
+  "dry_run": false                // 可選，true 時僅回傳 would_create 不寫入
+}
+```
+
+回傳 `{dry_run, created, skipped, matrix}`（`dry_run: true` 時另附 `would_create`）。重複呼叫不會建立重複文件。
+
+#### 每週集數與異常總覽
+
+```http
+GET /api/v1/studio/episodes/week?week=2026-W15&owner=&language=
+```
+
+- `week` 省略時預設為台灣時區（`Asia/Taipei`）當週 ISO 週次。
+- 回傳 `{enabled, week, episodes, exceptions}`；異常種類含 `overdue`、`due_soon_unscheduled`、`missing_link`、`review_pending`。
+- 矩陣停用時回傳 `{enabled: false, episodes: [], exceptions: []}`。
 
 ---
 

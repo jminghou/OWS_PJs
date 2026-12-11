@@ -24,6 +24,8 @@ PLATFORMS = (
     'linkedin',
     'newsletter',
     'video_script',
+    'podcast',
+    'youtube',
 )
 
 # 部落格文件的正文以 core 的 contents 為正式版；其他平台正文只存在 studio_documents.body

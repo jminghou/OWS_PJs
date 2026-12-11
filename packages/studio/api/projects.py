@@ -1,6 +1,9 @@
 """內容專案 + 專案參考資料。"""
 import re
 
+from datetime import datetime
+from types import SimpleNamespace
+
 from flask import jsonify, request
 from sqlalchemy import func
 
@@ -55,6 +58,43 @@ def _document_counts(project_ids):
     return result
 
 
+def _project_progress_map(project_ids, cfg):
+    """一次查詢本頁專案的輕量文件欄位（不抓 body），避免 N+1。"""
+    if not project_ids:
+        return {}
+    from packages.studio.episode_matrix import compute_project_list_progress
+    rows = (
+        db.session.query(
+            StudioDocument.id,
+            StudioDocument.project_id,
+            StudioDocument.platform,
+            StudioDocument.language,
+            StudioDocument.stage,
+            StudioDocument.content_id,
+            StudioDocument.scheduled_at,
+            StudioDocument.attributes,
+        )
+        .filter(StudioDocument.project_id.in_(project_ids))
+        .all()
+    )
+    by_project = {pid: [] for pid in project_ids}
+    for row in rows:
+        by_project[row.project_id].append(SimpleNamespace(
+            id=row.id,
+            platform=row.platform,
+            language=row.language,
+            stage=row.stage,
+            content_id=row.content_id,
+            scheduled_at=row.scheduled_at,
+            attributes=row.attributes,
+        ))
+    now_utc = datetime.utcnow()
+    return {
+        pid: compute_project_list_progress(by_project[pid], cfg, now_utc=now_utc)
+        for pid in project_ids
+    }
+
+
 @bp.route('/projects', methods=['GET'])
 @studio_read
 def list_projects():
@@ -73,9 +113,15 @@ def list_projects():
     query = query.order_by(StudioProject.updated_at.desc())
     items, pagination = paginate(query)
     data = attach_tags('project', [p.to_dict() for p in items])
-    counts = _document_counts([p.id for p in items])
+    project_ids = [p.id for p in items]
+    counts = _document_counts(project_ids)
+    from packages.studio.episode_matrix import load_config
+    matrix_cfg = load_config()
+    progress_map = _project_progress_map(project_ids, matrix_cfg) if matrix_cfg.get('enabled') else None
     for item in data:
         item['document_counts'] = counts.get(item['id'], {})
+        if progress_map is not None:
+            item['progress'] = progress_map.get(item['id'])
     return jsonify({'projects': data, 'pagination': pagination})
 
 
