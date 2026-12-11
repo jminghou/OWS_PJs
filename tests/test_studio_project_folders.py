@@ -412,10 +412,12 @@ class ProjectFoldersRouteTests(unittest.TestCase):
         self.assertEqual(len(compact_res['projects']), 25)
         first = next(p for p in compact_res['projects'] if p['id'] == created[0]['id'])
         self.assertEqual(set(first.keys()), {
-            'id', 'title', 'stage', 'updated_at',
+            'id', 'title', 'stage', 'created_at', 'updated_at',
             'episode_code', 'target_week', 'target_publish_at',
             'folder_id', 'folder_order',
         })
+        self.assertIsNotNone(first['created_at'])
+        self.assertEqual(first['created_at'], created[0]['created_at'])
         self.assertEqual(first['episode_code'], 'EP2026-W15-01')
         self.assertEqual(first['target_week'], '2026-W15')
         self.assertEqual(first['folder_id'], f1['id'])

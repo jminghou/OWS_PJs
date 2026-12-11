@@ -366,6 +366,7 @@ export interface CompactProject {
   id: number;
   title: string;
   stage: Stage;
+  created_at: string | null;
   updated_at: string | null;
   episode_code?: string | null;
   target_week?: string | null;

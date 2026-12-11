@@ -119,6 +119,28 @@ export function isoWeekFromStoredUtc(value?: string | null): string | null {
   return currentIsoWeekTw(d);
 }
 
+export function formatYmd(year: number, monthIndex: number, day: number): string {
+  return `${String(year).padStart(4, '0')}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+export function todayTaipeiYmd(now: Date = new Date()): string {
+  const tw = new Date(now.getTime() + TW_OFFSET_MS);
+  return formatYmd(tw.getUTCFullYear(), tw.getUTCMonth(), tw.getUTCDate());
+}
+
+/** 將後端儲存的 naive UTC ISO 字串（+8h）轉成台北日期 YYYY-MM-DD。 */
+export function taipeiDateFromStoredUtc(value?: string | null): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const withT = trimmed.includes(' ') && !trimmed.includes('T') ? trimmed.replace(' ', 'T') : trimmed;
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(withT) ? withT : `${withT}Z`;
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return null;
+  return todayTaipeiYmd(d);
+}
+
 export function parseIsoWeekMonday(weekStr: string): Date | null {
   const m = ISO_WEEK_RE.exec(weekStr.trim());
   if (!m) return null;
