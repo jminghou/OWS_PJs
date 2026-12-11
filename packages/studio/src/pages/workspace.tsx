@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminLayout } from '@ows/admin-app';
@@ -14,6 +15,13 @@ import { PLATFORMS, PLATFORM_META, STUDIO_ROUTES } from '../constants';
 import type { ArticleSettings, EditorOptions, ContentStatus, Document, Platform, Stage } from '../types';
 import { useAutosave } from '../hooks/useAutosave';
 import { ArticleSettingsPanel } from '../components/ArticleSettingsPanel';
+import {
+  DocListFilters,
+  EMPTY_DOC_LIST_FILTER,
+  loadDocListFilter,
+  saveDocListFilter,
+} from '../components/DocListFilters';
+import type { DocListFilterState } from '../components/DocListFilters';
 import { DocumentEditor } from '../components/DocumentEditor';
 import { VersionHistory } from '../components/VersionHistory';
 import { PlatformIcon } from '../components/PlatformIcon';
@@ -21,7 +29,54 @@ import { TagChips } from '../components/TagChips';
 import { WorkQueueView } from '../components/WorkQueueView';
 import { EmptyState, LanguageBadge, PlatformBadge, StageBadge, StageSelect, btnGhost, btnPrimary, formatDate, relativeTime } from '../components/ui';
 
-function WorkspaceContent({docId}: {docId: number | null}) {
+const DOC_LIST_WIDTH_KEY = 'ows-studio-doclist-width';
+const DEFAULT_DOC_LIST_WIDTH = 240;
+const MIN_DOC_LIST_WIDTH = 200;
+const MAX_DOC_LIST_WIDTH = 520;
+
+function clampDocListWidth(value: number): number {
+  return Math.min(MAX_DOC_LIST_WIDTH, Math.max(MIN_DOC_LIST_WIDTH, Math.round(value)));
+}
+
+function loadDocListWidth(): number {
+  if (typeof window === 'undefined') return DEFAULT_DOC_LIST_WIDTH;
+  try {
+    const raw = window.localStorage.getItem(DOC_LIST_WIDTH_KEY);
+    if (!raw) return DEFAULT_DOC_LIST_WIDTH;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'number' && Number.isFinite(parsed)) {
+      return clampDocListWidth(parsed);
+    }
+    return DEFAULT_DOC_LIST_WIDTH;
+  } catch {
+    return DEFAULT_DOC_LIST_WIDTH;
+  }
+}
+
+function saveDocListWidth(width: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DOC_LIST_WIDTH_KEY, JSON.stringify(clampDocListWidth(width)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+interface WorkspaceContentProps {
+  docId: number | null;
+  docListWidth: number;
+  onDocListWidthChange: (width: number) => void;
+  docListFilter: DocListFilterState;
+  onDocListFilterChange: (next: DocListFilterState) => void;
+}
+
+function WorkspaceContent({
+  docId,
+  docListWidth,
+  onDocListWidthChange,
+  docListFilter,
+  onDocListFilterChange,
+}: WorkspaceContentProps) {
   const router = useRouter();
 
   const [doc, setDoc] = useState<Document | null>(null);
@@ -45,6 +100,55 @@ function WorkspaceContent({docId}: {docId: number | null}) {
   const [error, setError] = useState('');
   // 手機／平板：左側版本清單收成抽屜
   const [docsOpen, setDocsOpen] = useState(false);
+  const [resizing, setResizing] = useState(false);
+  const cleanupResizeRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      cleanupResizeRef.current?.();
+    };
+  }, []);
+
+  const startResize = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    cleanupResizeRef.current?.();
+    const startX = e.clientX;
+    const startW = docListWidth;
+    let latestW = startW;
+
+    setResizing(true);
+    const prevUserSelect = document.body.style.userSelect;
+    const prevCursor = document.body.style.cursor;
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'col-resize';
+
+    const onMove = (ev: MouseEvent) => {
+      latestW = clampDocListWidth(startW + (ev.clientX - startX));
+      onDocListWidthChange(latestW);
+    };
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      document.body.style.userSelect = prevUserSelect;
+      document.body.style.cursor = prevCursor;
+      setResizing(false);
+      cleanupResizeRef.current = null;
+    };
+    const onUp = () => {
+      cleanup();
+      saveDocListWidth(latestW);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    cleanupResizeRef.current = cleanup;
+  }, [docListWidth, onDocListWidthChange]);
+
+  const resetDocListWidth = useCallback(() => {
+    onDocListWidthChange(DEFAULT_DOC_LIST_WIDTH);
+    saveDocListWidth(DEFAULT_DOC_LIST_WIDTH);
+  }, [onDocListWidthChange]);
   useEffect(() => { documentApi.options().then(setOptions).catch(e => setError(e.message)); }, []);
 
   // 沒帶 ?doc= 時列出最近編輯的文件供挑選
@@ -197,6 +301,24 @@ function WorkspaceContent({docId}: {docId: number | null}) {
     return <span className={`${cls} text-muted-foreground/60`}><Cloud size={12} /> <span className="hidden sm:inline">自動儲存</span></span>;
   };
 
+  const projectDocs = useMemo(() => {
+    if (!doc) return [];
+    return [doc, ...siblings.filter((s) => s.id !== doc.id)].sort((a, b) =>
+      a.platform.localeCompare(b.platform),
+    );
+  }, [doc, siblings]);
+
+  const filteredDocs = useMemo(() => {
+    const langSet = docListFilter.languages.length > 0 ? new Set(docListFilter.languages) : null;
+    const platSet = docListFilter.platforms.length > 0 ? new Set<string>(docListFilter.platforms) : null;
+    if (!langSet && !platSet) return projectDocs;
+    return projectDocs.filter((d) => {
+      if (langSet && !langSet.has(d.language)) return false;
+      if (platSet && !platSet.has(d.platform)) return false;
+      return true;
+    });
+  }, [projectDocs, docListFilter]);
+
   const docList = (
     <>
       <div className="p-3 border-b border-border/60">
@@ -206,14 +328,28 @@ function WorkspaceContent({docId}: {docId: number | null}) {
           </Link>
         ) : <span className="text-xs text-muted-foreground">工作佇列</span>}
       </div>
+      {doc && (
+        <DocListFilters
+          documents={projectDocs}
+          options={options}
+          value={docListFilter}
+          onChange={onDocListFilterChange}
+        />
+      )}
       <div className="flex-1 overflow-y-auto py-2">
-        {doc && [doc, ...siblings.filter((s) => s.id !== doc.id)].sort((a, b) => a.platform.localeCompare(b.platform)).map((d) => (
-          <Link key={d.id} href={STUDIO_ROUTES.workspace(d.id)}
-            className={`flex items-center gap-2 px-3 py-3 lg:py-2 text-sm ${d.id === doc.id ? 'bg-admin-accent-50 dark:bg-admin-accent-800/30 text-admin-accent-800 dark:text-admin-accent-100' : 'text-foreground/80 hover:bg-muted'}`}>
-            <PlatformBadge platform={d.platform} /><LanguageBadge language={d.language} />
-            <span className="truncate flex-1">{d.title || '（無標題）'}</span>
-          </Link>
-        ))}
+        {doc && (
+          filteredDocs.length === 0 ? (
+            <p className="px-3 py-6 text-center text-xs text-muted-foreground">無符合的版本</p>
+          ) : (
+            filteredDocs.map((d) => (
+              <Link key={d.id} href={STUDIO_ROUTES.workspace(d.id)}
+                className={`flex items-center gap-2 px-3 py-3 lg:py-2 text-sm ${d.id === doc.id ? 'bg-admin-accent-50 dark:bg-admin-accent-800/30 text-admin-accent-800 dark:text-admin-accent-100' : 'text-foreground/80 hover:bg-muted'}`}>
+                <PlatformBadge platform={d.platform} /><LanguageBadge language={d.language} />
+                <span className="truncate flex-1">{d.title || '（無標題）'}</span>
+              </Link>
+            ))
+          )
+        )}
       </div>
       {doc && (
         <div className="p-2 border-t border-border/60">
@@ -235,9 +371,23 @@ function WorkspaceContent({docId}: {docId: number | null}) {
     <AdminLayout>
       {error && <p role="alert" className="p-3 text-destructive">{error}</p>}
       <div className="flex h-full">
-        {/* 左：專案文件清單（lg 以上常駐；以下為抽屜） */}
-        <aside className="hidden xl:flex w-[240px] flex-shrink-0 border-r border-border bg-card flex-col">
+        {/* 左：專案文件清單（xl 以上常駐，可拖曳右側調整寬度，雙擊重設；以下為抽屜） */}
+        <aside
+          style={{ width: docListWidth }}
+          className="relative hidden xl:flex flex-shrink-0 border-r border-border bg-card flex-col"
+        >
           {docList}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="調整文件清單寬度（雙擊重設）"
+            title="拖曳調整寬度，雙擊重設"
+            onMouseDown={startResize}
+            onDoubleClick={resetDocListWidth}
+            className={`absolute top-0 right-0 bottom-0 w-1.5 -mr-[3px] cursor-col-resize z-20 transition-colors ${
+              resizing ? 'bg-admin-accent-500/60' : 'hover:bg-admin-accent-500/40'
+            }`}
+          />
         </aside>
         {docsOpen && (
           <div className="xl:hidden fixed inset-0 z-50" onClick={(e) => { if ((e.target as Element).closest('a')) setDocsOpen(false); }}>
@@ -416,6 +566,21 @@ function WorkspaceRoute() {
   const raw = params.get('doc');
   const parsed = raw ? Number(raw) : null;
   const id = parsed && Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+
+  const [docListWidth, setDocListWidth] = useState<number>(DEFAULT_DOC_LIST_WIDTH);
+  const [docListFilter, setDocListFilter] = useState<DocListFilterState>(EMPTY_DOC_LIST_FILTER);
+
+  // 掛載後讀取 localStorage，避免 SSR/CSR hydration 不一致
+  useEffect(() => {
+    setDocListWidth(loadDocListWidth());
+    setDocListFilter(loadDocListFilter());
+  }, []);
+
+  const handleDocListFilterChange = useCallback((next: DocListFilterState) => {
+    setDocListFilter(next);
+    saveDocListFilter(next);
+  }, []);
+
   if (!id) {
     return (
       <AdminLayout>
@@ -423,5 +588,14 @@ function WorkspaceRoute() {
       </AdminLayout>
     );
   }
-  return <WorkspaceContent key={id} docId={id} />;
+  return (
+    <WorkspaceContent
+      key={id}
+      docId={id}
+      docListWidth={docListWidth}
+      onDocListWidthChange={setDocListWidth}
+      docListFilter={docListFilter}
+      onDocListFilterChange={handleDocListFilterChange}
+    />
+  );
 }
