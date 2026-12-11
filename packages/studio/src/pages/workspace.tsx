@@ -18,6 +18,7 @@ import { DocumentEditor } from '../components/DocumentEditor';
 import { StudioRightPanel } from '../components/StudioRightPanel';
 import { PlatformIcon } from '../components/PlatformIcon';
 import { TagChips } from '../components/TagChips';
+import { WorkQueueView } from '../components/WorkQueueView';
 import { EmptyState, LanguageBadge, PlatformBadge, StageBadge, StageSelect, btnGhost, btnPrimary, formatDate, relativeTime, stripHtml } from '../components/ui';
 
 function WorkspaceContent({docId}: {docId: number | null}) {
@@ -221,7 +222,7 @@ function WorkspaceContent({docId}: {docId: number | null}) {
           <Link href={STUDIO_ROUTES.project(doc.project_id)} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
             <ArrowLeft size={12} /> <span className="truncate">{doc.project?.title}</span>
           </Link>
-        ) : <span className="text-xs text-muted-foreground">寫作工作區</span>}
+        ) : <span className="text-xs text-muted-foreground">工作佇列</span>}
       </div>
       <div className="flex-1 overflow-y-auto py-2">
         {doc && [doc, ...siblings.filter((s) => s.id !== doc.id)].sort((a, b) => a.platform.localeCompare(b.platform)).map((d) => (
@@ -399,6 +400,15 @@ export default function WorkspacePage() {
 
 function WorkspaceRoute() {
   const params = useSearchParams();
-  const id = params.get('doc') ? Number(params.get('doc')) : null;
-  return <WorkspaceContent key={id || 'recent'} docId={id} />;
+  const raw = params.get('doc');
+  const parsed = raw ? Number(raw) : null;
+  const id = parsed && Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  if (!id) {
+    return (
+      <AdminLayout>
+        <WorkQueueView />
+      </AdminLayout>
+    );
+  }
+  return <WorkspaceContent key={id} docId={id} />;
 }

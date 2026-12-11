@@ -4,7 +4,7 @@ import type {
   DocumentMetaPatch, EditorOptions, EpisodeMatrixConfig, EpisodeMatrixConfigResponse, EpisodesWeekResponse,
   InboxItem, InboxStatus, Pagination, Platform, Project, ProjectDetail, ProjectFolder, ProjectFolderTree,
   ProjectMatrixResponse, ProjectMetaPatch, Revision, SearchResults, Source, Stage, StudioTag, TagTargetType,
-  TodayResponse,
+  TodayResponse, WorkQueueQuery, WorkQueueResponse,
 } from '../types';
 
 const BASE = '/studio';
@@ -132,6 +132,34 @@ export const publishingApi = {
     request<{ items: Document[]; pagination: Pagination }>(`${BASE}/publishing`, { params }),
 };
 
+function joinMultiParam(value?: string | string[]): string | undefined {
+  if (Array.isArray(value)) {
+    const joined = value.filter(Boolean).join(',');
+    return joined || undefined;
+  }
+  return value || undefined;
+}
+
+export const workQueueApi = {
+  list: (params?: WorkQueueQuery) =>
+    request<WorkQueueResponse>(`${BASE}/work-queue`, {
+      params: params
+        ? {
+            language: joinMultiParam(params.language),
+            platform: joinMultiParam(params.platform),
+            stage: joinMultiParam(params.stage),
+            review_pending: params.review_pending,
+            q: params.q || undefined,
+            from: params.from || undefined,
+            to: params.to || undefined,
+            include_archived: params.include_archived,
+            page: params.page,
+            per_page: params.per_page,
+          }
+        : undefined,
+    }),
+};
+
 export const searchApi = {
   search: (q: string, types?: string[], limit = 8) =>
     request<SearchResults>(`${BASE}/search`, { params: { q, types: types?.join(','), limit } }),
@@ -197,6 +225,6 @@ export const projectFolderApi = {
 
 export const studioApi = {
   today: todayApi, projects: projectApi, documents: documentApi, cards: cardApi,
-  inbox: inboxApi, tags: tagApi, publishing: publishingApi, search: searchApi,
+  inbox: inboxApi, tags: tagApi, publishing: publishingApi, workQueue: workQueueApi, search: searchApi,
   episodeMatrix: episodeMatrixApi, projectFolders: projectFolderApi,
 };

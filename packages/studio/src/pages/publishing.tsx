@@ -44,7 +44,7 @@ export default function PublishingPage() {
     </>
   );
   const stageSelect = (d: Document) => (
-    <select disabled={!!d.content_id} title={d.content_id ? "請在寫作工作區發布或下架" : undefined} value={d.stage} onChange={(e) => patch(d, { stage: e.target.value as Stage })} className={`${selectCls} w-full md:w-auto`}>
+    <select disabled={!!d.content_id} title={d.content_id ? "請在工作佇列發布或下架" : undefined} value={d.stage} onChange={(e) => patch(d, { stage: e.target.value as Stage })} className={`${selectCls} w-full md:w-auto`}>
       {(Object.keys(STAGE_META) as Stage[]).map((s) => <option key={s} value={s}>{STAGE_META[s].label}</option>)}
     </select>
   );

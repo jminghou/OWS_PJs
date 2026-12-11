@@ -31,7 +31,7 @@ function Articles() {
   };
   return <AdminLayout><div className="max-w-4xl mx-auto p-4 md:p-6 space-y-4">
     <h1 className="text-xl font-semibold">網站文章 · Studio</h1>
-    <p className="text-sm text-muted-foreground">文章與各語言版本統一在寫作工作區編輯。接管既有文章會保留原網址與發布狀態。</p>
+    <p className="text-sm text-muted-foreground">文章與各語言版本統一在工作佇列編輯。接管既有文章會保留原網址與發布狀態。</p>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {id && !error ? <p>正在開啟工作區…</p> : isNew ? <div className="flex gap-2"><input aria-label="新文章標題" className={inputCls} value={title} onChange={e=>setTitle(e.target.value)} placeholder="文章標題"/><button className={`${btnPrimary} flex-shrink-0 whitespace-nowrap`} disabled={busy || !title.trim()} onClick={create}>建立草稿</button></div> : <>
       <div className="flex gap-2"><input aria-label="搜尋網站文章" className={inputCls} value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="搜尋網站文章"/><Link href="/admin/articles?new=true" className={`${btnPrimary} flex-shrink-0 whitespace-nowrap`}>新增文章</Link></div>

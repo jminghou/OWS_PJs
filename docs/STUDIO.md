@@ -167,6 +167,20 @@ Studio 的標籤（`studio_tags`）與公開站的 `blog.tags` 分離：前者�
 - **嚴格保護官網 `contents`**：絕不批次建立多語 blog 翻譯（回報為 `skipped_blog_translation`）。僅在請求明確帶 `platforms` 包含 `"blog"` 且母稿 blog 尚不存在時，重用既有的 `create_document` 路徑建立單一母稿草稿文章；多語 blog 翻譯仍走既有 `languages.py` 流程。
 - **非 blog 語言規則**：矩陣啟用時，非 blog 平台允許使用矩陣啟用的語言（即使不在站台公開 i18n 語言中）；blog 平台永遠維持僅限站台啟用的 i18n 語言。
 
+## 工作佇列
+
+`/admin/studio/workspace`（未帶 `?doc=<id>` 時）為跨專案的唯讀工作佇列，用來集中檢視並篩選待處理的各平台文件；點擊任一列仍以 `/admin/studio/workspace?doc=<id>` 開啟既有文件編輯器。
+
+- **後端端點**：`GET /api/v1/studio/work-queue`（`studio.read`，唯讀、不回傳 `body`、免 DB migration）。
+- **篩選參數**：
+  - `language`（可重複或逗號分隔）、`platform`（逗號分隔，驗證於 `PLATFORMS`）、`stage`（逗號分隔，驗證於 `STAGES`）。
+  - `review_pending=1`：僅列出 `attributes.translation_review_pending` 為真的待校對文件。
+  - `q`：不分大小寫搜尋文件標題或專案標題（已跳脫 LIKE 萬用字元）。
+  - `from` / `to`（`YYYY-MM-DD`，依台北時區 UTC+8 含頭尾篩選）：比對有效到期時間（`doc.attributes.target_publish_at` → `doc.scheduled_at` → `project.attributes.target_publish_at`）；僅在指定日期篩選時排除無到期日的文件。
+  - `include_archived`（預設 `0`，排除封存專案與封存文件；設為 `1` 時納入）。
+  - `page` / `per_page`（預設 50，上限 100）。
+- **排序與持久化**：依有效到期時間升冪（無到期日排最後），再依 `updated_at` 降冪。前端將語言／平台／狀態／日期範圍／含封存專案篩選持久化於 `localStorage`（`ows-studio-queue-filter`，不持久化搜尋字），預設顯示除「已發布」與「封存」外的進行中階段。
+
 ## 專案資料夾與側欄專案樹
 
 將內容專案清單從「內容專案頁中間欄」移到後台左側導覽欄的「內容專案」項目下方（`ProjectTreeNav`），支援多層巢狀資料夾與拖曳整理，讓專案詳情與集數矩陣享有全寬畫面。
